@@ -79,7 +79,12 @@ Flags take precedence over environment variables.
 | Endpoint | Method | Description |
 |---|---|---|
 | `/v1/messages` | POST | Anthropic Messages API |
+| `/v1/models` | GET | Models accepted by this proxy |
 | `/health` | GET | Health check |
+
+### Security
+
+The proxy does not issue or validate API keys. Every request is executed through the Claude CLI account authenticated on the host. The default `127.0.0.1` binding limits access to the local machine; do not bind to a public interface without adding authentication, TLS, rate limits, and usage controls in front of the proxy.
 
 ### Example request
 

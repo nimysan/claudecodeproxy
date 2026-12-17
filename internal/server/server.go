@@ -32,6 +32,7 @@ func NewWithRunner(host string, port int, runner claude.Runner) *Server {
 // Handler returns the HTTP handler for use in tests.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/models", s.ModelsHandler)
 	mux.HandleFunc("POST /v1/messages", s.MessagesHandler)
 	mux.HandleFunc("GET /health", s.HealthHandler)
 	return mux

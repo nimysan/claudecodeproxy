@@ -12,6 +12,30 @@ graph LR
     Proxy -->|"Anthropic API response"| Client
 ```
 
+## Trust and authentication boundary
+
+```mermaid
+flowchart LR
+    Remote["Remote caller"] -. "not reachable by default" .-> Proxy
+
+    subgraph Host["Local machine"]
+        Local["Local API client<br/>no client key required"]
+        Proxy["claudecodeproxy<br/>127.0.0.1:3456"]
+        CLI["Claude CLI process<br/>host account identity"]
+        Login[("Claude CLI login<br/>OAuth / subscription")]
+        Files[("Workspace + temporary media")]
+
+        Local -->|"HTTP: /v1/messages, /v1/models"| Proxy
+        Proxy -->|"spawn per request"| CLI
+        Login -->|"credentials resolved by CLI"| CLI
+        CLI -. "tool and file access" .-> Files
+    end
+
+    CLI -->|"authenticated request"| Anthropic["Anthropic service"]
+```
+
+The proxy has no downstream API-key authentication. Its caller inherits the host Claude CLI account indirectly: every accepted request launches the CLI using that host login. The default loopback binding limits callers to the local machine, but changing the bind address or forwarding the port exposes the subscription to every reachable caller. The current `--dangerously-skip-permissions` invocation also gives the CLI tool access, so untrusted network exposure requires authentication, TLS, rate limits, an isolated working directory, and restricted tools first.
+
 ## Request lifecycle
 
 ### Non-streaming
@@ -233,7 +257,7 @@ data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text
 | `claude-opus-4` | `opus` |
 | `claude-haiku-4` | `haiku` |
 
-Unknown model names return a 400 error.
+Unknown model names return a 400 error. `GET /v1/models` returns this proxy-owned list; it does not dynamically enumerate every model available to the host account because the Claude CLI has no scriptable model-list command.
 
 ## Content unmarshaling
 
@@ -267,6 +291,7 @@ cmd/claudecodeproxy/
     server/
       server.go           # HTTP server, routing, logging middleware, graceful shutdown
       handlers.go         # /v1/messages and /health handlers
+      models.go           # /v1/models response for proxy-supported model aliases
 ```
 
 ## Error handling
@@ -317,11 +342,12 @@ flowchart TD
     B --> E[Verifies prompt construction,<br/>model mapping, error handling]
 
     C --> F[CLIRunner invokes<br/>real claude binary]
-    C --> G[Verifies actual responses:<br/>pineapple, 42, Paris, cat, audio]
+    C --> G[Verifies actual responses:<br/>all model aliases, image, document]
 
     D --> H[Fast: < 1s]
-    F --> I[Slow: ~30-60s total]
+    F --> I[Slower: invokes live models]
 ```
 
 - `go test ./...` -- mock mode, fast, tests all logic
-- `CLAUDE_E2E=1 go test ./internal/server/ -timeout 180s` -- real CLI, validates end-to-end with actual Claude responses including image recognition and audio transcription
+- `CLAUDE_E2E=1 go test ./internal/server/ -timeout 10m` -- real CLI, validates end-to-end behavior with actual Claude responses
+- Real audio transcription depends on speech-recognition tools and host permissions; attachment delivery is covered in mock mode, but transcription is not a portable pass condition

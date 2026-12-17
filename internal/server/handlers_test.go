@@ -128,7 +128,7 @@ func assertValidResponse(t *testing.T, result converter.AnthropicResponse) {
 	}
 }
 
-// --- Health endpoint ---
+// --- Health and model endpoints ---
 
 func TestE2E_Health(t *testing.T) {
 	ts, _ := testServer(&fakeRunner{})
@@ -148,6 +148,45 @@ func TestE2E_Health(t *testing.T) {
 	json.NewDecoder(resp.Body).Decode(&body)
 	if body["status"] != "ok" {
 		t.Fatalf("expected status ok, got %v", body)
+	}
+}
+
+func TestE2E_Models(t *testing.T) {
+	ts, _ := testServer(&fakeRunner{})
+	defer ts.Close()
+
+	resp, err := http.Get(ts.URL + "/v1/models")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.StatusCode)
+	}
+
+	var result ModelsResponse
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+
+	wantIDs := []string{"claude-opus-4", "claude-sonnet-4", "claude-haiku-4"}
+	if len(result.Data) != len(wantIDs) {
+		t.Fatalf("expected %d models, got %d", len(wantIDs), len(result.Data))
+	}
+	for i, wantID := range wantIDs {
+		if result.Data[i].ID != wantID {
+			t.Fatalf("model %d: expected ID %q, got %q", i, wantID, result.Data[i].ID)
+		}
+		if result.Data[i].Type != "model" {
+			t.Fatalf("model %d: expected type model, got %q", i, result.Data[i].Type)
+		}
+	}
+	if result.FirstID != wantIDs[0] || result.LastID != wantIDs[len(wantIDs)-1] {
+		t.Fatalf("unexpected cursors: first=%q last=%q", result.FirstID, result.LastID)
+	}
+	if result.HasMore {
+		t.Fatal("expected has_more to be false")
 	}
 }
 
@@ -470,32 +509,100 @@ func TestE2E_Messages_WithAudio(t *testing.T) {
 	}
 }
 
-func TestE2E_Messages_AllModels(t *testing.T) {
+func TestE2E_Messages_WithDocument(t *testing.T) {
+	documentToken := "DOCUMENT_TOKEN_8427"
+	documentB64 := base64.StdEncoding.EncodeToString([]byte(documentToken))
+
+	ts, runner := testServer(&fakeRunner{
+		result: &types.CLIResult{
+			Result:     documentToken,
+			StopReason: "end_turn",
+		},
+	})
+	defer ts.Close()
+
+	body := fmt.Sprintf(`{
+		"model": "claude-haiku-4",
+		"max_tokens": 64,
+		"messages": [{
+			"role": "user",
+			"content": [
+				{"type": "text", "text": "Read the attached document and reply with the exact token it contains."},
+				{"type": "document", "source": {"type": "base64", "media_type": "text/plain", "data": "%s"}}
+			]
+		}]
+	}`, documentB64)
+
+	resp := postMessages(t, ts.URL, body)
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		b, _ := io.ReadAll(resp.Body)
+		t.Fatalf("expected 200, got %d: %s", resp.StatusCode, b)
+	}
+
+	result := decodeResponse(t, resp)
+	assertValidResponse(t, result)
+
 	if isRealCLI() {
-		t.Skip("skipping model enumeration with real CLI to avoid unnecessary API calls")
+		if !strings.Contains(result.Content[0].Text, documentToken) {
+			t.Fatalf("expected response to contain %q, got %q", documentToken, result.Content[0].Text)
+		}
+	} else {
+		if !strings.Contains(runner.gotPrompt, "[Attached file:") || !strings.Contains(runner.gotPrompt, ".plain]") {
+			t.Fatalf("prompt missing document reference: %q", runner.gotPrompt)
+		}
+		if runner.gotTempDir == "" {
+			t.Fatal("expected tempDir to be set for document request")
+		}
+	}
+}
+
+func TestE2E_Messages_AllModels(t *testing.T) {
+	models := []struct {
+		apiModel string
+		cliModel string
+		token    string
+	}{
+		{apiModel: "claude-sonnet-4", cliModel: "sonnet", token: "SONNET_OK"},
+		{apiModel: "claude-opus-4", cliModel: "opus", token: "OPUS_OK"},
+		{apiModel: "claude-haiku-4", cliModel: "haiku", token: "HAIKU_OK"},
 	}
 
-	models := map[string]string{
-		"claude-sonnet-4": "sonnet",
-		"claude-opus-4":   "opus",
-		"claude-haiku-4":  "haiku",
-	}
-
-	for apiModel, cliModel := range models {
-		t.Run(apiModel, func(t *testing.T) {
-			runner := &fakeRunner{
-				result: &types.CLIResult{Result: "ok", StopReason: "end_turn"},
+	for _, model := range models {
+		t.Run(model.apiModel, func(t *testing.T) {
+			var runner *fakeRunner
+			var srv *Server
+			if isRealCLI() {
+				srv = New("127.0.0.1", 0, 1)
+			} else {
+				runner = &fakeRunner{
+					result: &types.CLIResult{Result: model.token, StopReason: "end_turn"},
+				}
+				srv = NewWithRunner("127.0.0.1", 0, runner)
 			}
-			srv := NewWithRunner("127.0.0.1", 0, runner)
+
 			ts := httptest.NewServer(srv.Handler())
 			defer ts.Close()
 
-			body := fmt.Sprintf(`{"model":"%s","max_tokens":1024,"messages":[{"role":"user","content":"hi"}]}`, apiModel)
+			body := fmt.Sprintf(`{"model":"%s","max_tokens":32,"messages":[{"role":"user","content":"Reply with exactly %s"}]}`, model.apiModel, model.token)
 			resp := postMessages(t, ts.URL, body)
-			resp.Body.Close()
+			defer resp.Body.Close()
 
-			if runner.gotModel != cliModel {
-				t.Fatalf("expected CLI model %q, got %q", cliModel, runner.gotModel)
+			if resp.StatusCode != http.StatusOK {
+				b, _ := io.ReadAll(resp.Body)
+				t.Fatalf("expected 200, got %d: %s", resp.StatusCode, b)
+			}
+
+			result := decodeResponse(t, resp)
+			if result.Model != model.apiModel {
+				t.Fatalf("expected response model %q, got %q", model.apiModel, result.Model)
+			}
+			if !strings.Contains(result.Content[0].Text, model.token) {
+				t.Fatalf("expected response to contain %q, got %q", model.token, result.Content[0].Text)
+			}
+			if !isRealCLI() && runner.gotModel != model.cliModel {
+				t.Fatalf("expected CLI model %q, got %q", model.cliModel, runner.gotModel)
 			}
 		})
 	}
