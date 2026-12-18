@@ -1,0 +1,25 @@
+{
+  "models": [
+    {"id":"claude-fable-5-2","cli_model":"claude-fable-5-2","display_name":"Claude Fable 5.2","line":"fable","lifecycle":"active"},
+    {"id":"claude-opus-5-5","cli_model":"claude-opus-5-5","display_name":"Claude Opus 5.5","line":"opus","lifecycle":"active"},
+    {"id":"claude-sonnet-5-5","cli_model":"claude-sonnet-5-5","display_name":"Claude Sonnet 5.5","line":"sonnet","lifecycle":"active"},
+    {"id":"claude-haiku-5-5","cli_model":"claude-haiku-5-5","display_name":"Claude Haiku 5.5","line":"haiku","lifecycle":"active"},
+    {"id":"claude-mythos-5-2","cli_model":"claude-mythos-5-2","display_name":"Claude Mythos 5.2 (limited availability)","line":"mythos","lifecycle":"active"},
+    {"id":"claude-fable-5-1","cli_model":"claude-fable-5-1","display_name":"Claude Fable 5.1","line":"fable","lifecycle":"active"},
+    {"id":"claude-mythos-5-1","cli_model":"claude-mythos-5-1","display_name":"Claude Mythos 5.1 (limited availability)","line":"mythos","lifecycle":"active"},
+    {"id":"claude-fable-5","cli_model":"claude-fable-5","display_name":"Claude Fable 5","line":"fable","lifecycle":"active"},
+    {"id":"claude-mythos-5","cli_model":"claude-mythos-5","display_name":"Claude Mythos 5 (limited availability)","line":"mythos","lifecycle":"active"},
+    {"id":"claude-opus-5","cli_model":"claude-opus-5","display_name":"Claude Opus 5","line":"opus","lifecycle":"active"},
+    {"id":"claude-opus-4-8","cli_model":"claude-opus-4-8","display_name":"Claude Opus 4.8","line":"opus","lifecycle":"active"},
+    {"id":"claude-opus-4-7","cli_model":"claude-opus-4-7","display_name":"Claude Opus 4.7","line":"opus","lifecycle":"active"},
+    {"id":"claude-opus-4-6","cli_model":"claude-opus-4-6","display_name":"Claude Opus 4.6","line":"opus","lifecycle":"active"},
+    {"id":"claude-sonnet-5","cli_model":"claude-sonnet-5","display_name":"Claude Sonnet 5","line":"sonnet","lifecycle":"active"},
+    {"id":"claude-sonnet-4-6","cli_model":"claude-sonnet-4-6","display_name":"Claude Sonnet 4.6","line":"sonnet","lifecycle":"active"},
+    {"id":"claude-haiku-4-5-20251001","cli_model":"claude-haiku-4-5-20251001","display_name":"Claude Haiku 4.5","line":"haiku","lifecycle":"active"},
+    {"id":"claude-mythos-preview","cli_model":"claude-mythos-preview","display_name":"Claude Mythos Preview (limited availability)","line":"mythos","lifecycle":"deprecated"},
+    {"id":"claude-opus-4-5-20251101","cli_model":"claude-opus-4-5-20251101","display_name":"Claude Opus 4.5","line":"opus","lifecycle":"deprecated"},
+    {"id":"claude-opus-4","cli_model":"opus","display_name":"Claude Opus (legacy proxy alias)","line":"opus","lifecycle":"deprecated"},
+    {"id":"claude-sonnet-4","cli_model":"sonnet","display_name":"Claude Sonnet (legacy proxy alias)","line":"sonnet","lifecycle":"deprecated"},
+    {"id":"claude-haiku-4","cli_model":"haiku","display_name":"Claude Haiku (legacy proxy alias)","line":"haiku","lifecycle":"deprecated"}
+  ]
+}

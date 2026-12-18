@@ -58,7 +58,7 @@ func (c *CLIRunner) Run(ctx context.Context, model string, prompt string, tempDi
 	cmd.Stderr = &stderr
 
 	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("claude CLI: %w: %s", err, stderr.String())
+		return nil, formatCLIProcessError(err, stdout.Bytes(), stderr.Bytes())
 	}
 
 	var result types.CLIResult
@@ -71,6 +71,49 @@ func (c *CLIRunner) Run(ctx context.Context, model string, prompt string, tempDi
 	}
 
 	return &result, nil
+}
+
+const maxCLIErrorDetail = 4096
+
+func formatCLIProcessError(runErr error, stdout, stderr []byte) error {
+	var details []string
+	stdoutText := strings.TrimSpace(string(stdout))
+	stderrText := strings.TrimSpace(string(stderr))
+
+	if stdoutText != "" {
+		var result types.CLIResult
+		if err := json.Unmarshal(stdout, &result); err == nil {
+			if result.TerminalReason != "" {
+				details = append(details, "terminal_reason="+result.TerminalReason)
+			}
+			if result.APIErrorStatus != 0 {
+				details = append(details, fmt.Sprintf("api_error_status=%d", result.APIErrorStatus))
+			}
+			if result.Subtype != "" {
+				details = append(details, "subtype="+result.Subtype)
+			}
+			if result.Result != "" {
+				details = append(details, "result="+quoteCLIErrorDetail(result.Result))
+			}
+		} else {
+			details = append(details, "stdout="+quoteCLIErrorDetail(stdoutText))
+		}
+	}
+	if stderrText != "" {
+		details = append(details, "stderr="+quoteCLIErrorDetail(stderrText))
+	}
+
+	if len(details) == 0 {
+		return fmt.Errorf("claude CLI: %w (no stdout or stderr)", runErr)
+	}
+	return fmt.Errorf("claude CLI: %w: %s", runErr, strings.Join(details, ", "))
+}
+
+func quoteCLIErrorDetail(value string) string {
+	if len(value) > maxCLIErrorDetail {
+		value = value[:maxCLIErrorDetail] + "...[truncated]"
+	}
+	return fmt.Sprintf("%q", value)
 }
 
 func (c *CLIRunner) RunStreaming(ctx context.Context, model string, prompt string, tempDir string) (io.ReadCloser, WaitFunc, error) {

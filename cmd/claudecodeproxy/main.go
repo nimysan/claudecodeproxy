@@ -6,6 +6,7 @@ import (
 	"os"
 	"strconv"
 
+	"claudecodeproxy/internal/claude"
 	"claudecodeproxy/internal/server"
 
 	"github.com/spf13/cobra"
@@ -17,6 +18,7 @@ func main() {
 	var port int
 	var host string
 	var maxConcurrent int
+	var modelsConfig string
 
 	rootCmd := &cobra.Command{
 		Use:     "claudecodeproxy",
@@ -44,11 +46,21 @@ func main() {
 				}
 			}
 
+			if !cmd.Flags().Changed("models-config") {
+				if path := os.Getenv("MODELS_CONFIG"); path != "" {
+					modelsConfig = path
+				}
+			}
+
 			if os.Getenv("CLAUDE_CODE_OAUTH_TOKEN") == "" {
 				fmt.Fprintln(os.Stderr, "warning: CLAUDE_CODE_OAUTH_TOKEN is not set")
 			}
 
-			srv := server.New(host, port, maxConcurrent)
+			models, err := claude.LoadModelRegistry(modelsConfig)
+			if err != nil {
+				return err
+			}
+			srv := server.NewWithModelRegistry(host, port, maxConcurrent, models)
 			return srv.Start(context.Background())
 		},
 	}
@@ -56,6 +68,7 @@ func main() {
 	rootCmd.Flags().IntVarP(&port, "port", "p", 3456, "listen port")
 	rootCmd.Flags().StringVar(&host, "host", "127.0.0.1", "bind address")
 	rootCmd.Flags().IntVar(&maxConcurrent, "max-concurrent", 10, "max concurrent CLI processes")
+	rootCmd.Flags().StringVar(&modelsConfig, "models-config", "", "path to model registry JSON (embedded defaults when empty)")
 
 	if err := rootCmd.Execute(); err != nil {
 		os.Exit(1)

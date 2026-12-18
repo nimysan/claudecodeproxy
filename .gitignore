@@ -1,1 +1,3 @@
 /claudecodeproxy
+/doc/*.key
+/doc/load-test-results/

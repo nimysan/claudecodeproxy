@@ -170,19 +170,22 @@ func TestE2E_Models(t *testing.T) {
 		t.Fatalf("failed to decode response: %v", err)
 	}
 
-	wantIDs := []string{"claude-opus-4", "claude-sonnet-4", "claude-haiku-4"}
-	if len(result.Data) != len(wantIDs) {
-		t.Fatalf("expected %d models, got %d", len(wantIDs), len(result.Data))
+	wantModels := claude.SupportedModels()
+	if len(result.Data) != len(wantModels) {
+		t.Fatalf("expected %d models, got %d", len(wantModels), len(result.Data))
 	}
-	for i, wantID := range wantIDs {
-		if result.Data[i].ID != wantID {
-			t.Fatalf("model %d: expected ID %q, got %q", i, wantID, result.Data[i].ID)
+	for i, wantModel := range wantModels {
+		if result.Data[i].ID != wantModel.ID {
+			t.Fatalf("model %d: expected ID %q, got %q", i, wantModel.ID, result.Data[i].ID)
 		}
 		if result.Data[i].Type != "model" {
 			t.Fatalf("model %d: expected type model, got %q", i, result.Data[i].Type)
 		}
+		if result.Data[i].Line != wantModel.Line || result.Data[i].Lifecycle != wantModel.Lifecycle {
+			t.Fatalf("model %d: unexpected metadata: %+v", i, result.Data[i])
+		}
 	}
-	if result.FirstID != wantIDs[0] || result.LastID != wantIDs[len(wantIDs)-1] {
+	if result.FirstID != wantModels[0].ID || result.LastID != wantModels[len(wantModels)-1].ID {
 		t.Fatalf("unexpected cursors: first=%q last=%q", result.FirstID, result.LastID)
 	}
 	if result.HasMore {

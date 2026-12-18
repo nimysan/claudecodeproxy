@@ -5,7 +5,6 @@ import (
 	"log"
 	"net/http"
 
-	"claudecodeproxy/internal/claude"
 	"claudecodeproxy/internal/converter"
 	"claudecodeproxy/internal/media"
 	"claudecodeproxy/internal/types"
@@ -32,7 +31,7 @@ func (s *Server) MessagesHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	cliModel, err := claude.MapModel(req.Model)
+	cliModel, err := s.models.MapModel(req.Model)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_request_error", err.Error())
 		return

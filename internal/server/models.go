@@ -3,8 +3,6 @@ package server
 import (
 	"encoding/json"
 	"net/http"
-
-	"claudecodeproxy/internal/claude"
 )
 
 // ModelsResponse is the Anthropic Models API list response.
@@ -32,7 +30,7 @@ type ModelInfo struct {
 
 // ModelsHandler lists the model identifiers that the proxy accepts.
 func (s *Server) ModelsHandler(w http.ResponseWriter, r *http.Request) {
-	models := claude.SupportedModels()
+	models := s.models.SupportedModels()
 	data := make([]ModelInfo, 0, len(models))
 	for _, model := range models {
 		data = append(data, ModelInfo{
@@ -40,8 +38,8 @@ func (s *Server) ModelsHandler(w http.ResponseWriter, r *http.Request) {
 			Type:         "model",
 			DisplayName:  model.DisplayName,
 			CreatedAt:    "1970-01-01T00:00:00Z",
-			Lifecycle:    "active",
-			Line:         model.CLIModel,
+			Lifecycle:    model.Lifecycle,
+			Line:         model.Line,
 			Capabilities: nil,
 		})
 	}

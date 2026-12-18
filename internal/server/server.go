@@ -18,15 +18,34 @@ type Server struct {
 	host   string
 	port   int
 	runner claude.Runner
+	models *claude.ModelRegistry
 }
 
 func New(host string, port int, maxConcurrent int) *Server {
-	return &Server{host: host, port: port, runner: claude.NewCLIRunner(maxConcurrent)}
+	return NewWithModelRegistry(host, port, maxConcurrent, claude.DefaultModelRegistry())
+}
+
+// NewWithModelRegistry creates a server with an explicit model configuration.
+func NewWithModelRegistry(host string, port int, maxConcurrent int, models *claude.ModelRegistry) *Server {
+	if models == nil {
+		models = claude.DefaultModelRegistry()
+	}
+	return &Server{
+		host:   host,
+		port:   port,
+		runner: claude.NewCLIRunner(maxConcurrent),
+		models: models,
+	}
 }
 
 // NewWithRunner creates a server with a custom CLI runner (for testing).
 func NewWithRunner(host string, port int, runner claude.Runner) *Server {
-	return &Server{host: host, port: port, runner: runner}
+	return &Server{
+		host:   host,
+		port:   port,
+		runner: runner,
+		models: claude.DefaultModelRegistry(),
+	}
 }
 
 // Handler returns the HTTP handler for use in tests.
