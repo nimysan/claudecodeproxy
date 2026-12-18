@@ -146,7 +146,7 @@ def slide_1(prs):
     add_text(slide, "CLAUDE CODE CLI PROXY", 0.72, 0.62, 6.8, 0.4, 15, CYAN, True)
     add_text(slide, "订阅代理模型评估", 0.68, 1.35, 7.8, 0.75, 38, TEXT, True)
     add_text(slide, "优势 · 劣势 · 成本 · 性能 · 适用边界", 0.72, 2.28, 8.2, 0.5, 21, MUTED)
-    add_box(slide, 9.15, 1.68, 3.25, 2.55, "一句话结论",
+    add_box(slide, 9.15, 1.68, 3.25, 2.55, "评估结论",
             "适合个人、本机、可信环境中的低到中频调用；不适合作为多租户、高 SLA 或标准工具调用后端。",
             CYAN, 19, 15)
     labels = [("Anthropic API 风格", BLUE), ("Claude 订阅额度", GREEN), ("Go 单体代理", PURPLE)]
@@ -250,7 +250,7 @@ def slide_5(prs):
 
 def slide_6(prs):
     slide = new_slide(prs)
-    add_header(slide, 6, "优势", "为什么它对个人和可信本地自动化有价值")
+    add_header(slide, 6, "优势", "可信本地环境中的实际收益")
     cards = [
         ("复用订阅身份", "本地程序无需持有真实 Anthropic API Key。", CYAN),
         ("接入简单", "Anthropic 风格 Messages、SSE、Models。", BLUE),
@@ -264,7 +264,7 @@ def slide_6(prs):
     for idx, (title, body, color) in enumerate(cards):
         col, row = idx % 2, idx // 2
         add_box(slide, 0.65 + col * 6.15, 1.32 + row * 1.35, 5.75, 1.08, title, body, color, 16, 12)
-    add_footer(slide, 6, "最强价值：把 Claude Code 的订阅与自主执行能力接入本地程序")
+    add_footer(slide, 6, "主要收益：复用订阅身份、降低本地接入成本、保留 Claude CLI 自主执行能力")
 
 
 def slide_7(prs):
