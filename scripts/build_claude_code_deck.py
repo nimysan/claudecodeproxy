@@ -144,10 +144,10 @@ def slide_1(prs):
     glow = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(9.5), Inches(-1.2), Inches(5), Inches(5))
     glow.fill.solid(); glow.fill.fore_color.rgb = RGBColor(20, 67, 91); glow.line.fill.background()
     add_text(slide, "CLAUDE CODE CLI PROXY", 0.72, 0.62, 6.8, 0.4, 15, CYAN, True)
-    add_text(slide, "订阅代理模型评估", 0.68, 1.35, 7.8, 0.75, 38, TEXT, True)
-    add_text(slide, "优势 · 劣势 · 成本 · 性能 · 适用边界", 0.72, 2.28, 8.2, 0.5, 21, MUTED)
-    add_box(slide, 9.15, 1.68, 3.25, 2.55, "评估结论",
-            "适合个人、本机、可信环境中的低到中频调用；不适合作为多租户、高 SLA 或标准工具调用后端。",
+    add_text(slide, "Claude 订阅 API 化评估", 0.68, 1.28, 8.15, 0.78, 35, TEXT, True)
+    add_text(slide, "技术可行 · 成本可降 · 场景受限", 0.72, 2.18, 8.2, 0.48, 20, AMBER, True)
+    add_box(slide, 8.9, 1.45, 3.55, 3.05, "核心结论",
+            "通过 Proxy 将 Claude 订阅转换为 API 风格接口以节省成本，技术上可行；但受额度、协议能力、安全和条款约束，只适用于特定场景。",
             CYAN, 19, 15)
     labels = [("Anthropic API 风格", BLUE), ("Claude 订阅额度", GREEN), ("Go 单体代理", PURPLE)]
     for idx, (label, color) in enumerate(labels):

@@ -6,7 +6,9 @@
 
 ### 结论
 
-claudecodeproxy 可以把本机 Claude Code 登录包装成 Anthropic Messages 风格接口，适合个人或可信环境中的低到中频调用。它不等同于完整 Claude API。
+> **通过 Proxy 将 Claude 订阅转换为 API 风格接口以节省成本，技术上可行；但受额度、协议能力、安全和条款约束，只适用于特定场景。**
+
+claudecodeproxy 已验证普通文本、流式、图片和文档请求，可以接入 Anthropic SDK 与 LiteLLM；但它不等同于完整 Claude API。
 
 | 维度 | 结论 |
 |---|---|
