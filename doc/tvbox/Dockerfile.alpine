@@ -1,0 +1,6 @@
+ARG BASE=arm64v8/alpine
+FROM ${BASE}
+RUN apk add --no-cache curl bash libgcc libstdc++ ripgrep ca-certificates
+ENV USE_BUILTIN_RIPGREP=0
+RUN curl -fsSL https://claude.ai/install.sh | bash
+ENV PATH="/root/.local/bin:${PATH}"

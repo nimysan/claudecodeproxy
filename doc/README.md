@@ -35,6 +35,7 @@ flowchart TD
 | [Strands Harness 验证](./strands-harness.md) | 客户端工具调用实验、结果和架构结论 |
 | [Claude Code CLI 架构与成本](./claude-code-cli-architecture-cost.md) | 9 页代理模型评估 PPT 的详细文字版和资料来源 |
 | [Claude Code CLI 演示文稿](./claude-code-cli-architecture-cost.pptx) | 9 页中文 PowerPoint |
+| [电视盒子运行要求](./claude-code-cli-tvbox-requirements.md) | Claude Code CLI 在电视盒子类 Linux 上的系统要求和 Docker 实测 |
 
 ## 核心调用链路
 
