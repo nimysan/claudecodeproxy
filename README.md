@@ -240,6 +240,8 @@ python3 scripts/proxy_load_test.py --iterations 100 --concurrency 4
 - [账号、订阅与计费](doc/claude-account-billing-guide.md)
 - [LiteLLM 接入](doc/litellm.md)
 - [Strands Harness 工具调用验证](doc/strands-harness.md)
+- [Claude Code CLI 架构、场景与成本](doc/claude-code-cli-architecture-cost.md)
+- [Claude Code CLI 10 页 PPT](doc/claude-code-cli-architecture-cost.pptx)
 
 ## License
 

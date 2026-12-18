@@ -12,12 +12,14 @@ flowchart TD
     Billing["doc/claude-account-billing-guide.md<br/>账号、认证与计费关系"]
     LiteLLM["doc/litellm.md<br/>LiteLLM 路由与模型切换"]
     Harness["doc/strands-harness.md<br/>Harness 工具调用验证"]
+    Deck["Claude Code CLI 文档 + PPT<br/>架构、场景与成本"]
 
     Index --> Usage
     Index --> Architecture
     Index --> Billing
     Index --> LiteLLM
     Index --> Harness
+    Index --> Deck
     Architecture -. "解释代理如何调用 CLI" .-> Billing
     Billing -. "解释 CLI 使用哪套账号与额度" .-> Architecture
     LiteLLM -. "在客户端与代理之间增加网关" .-> Architecture
@@ -31,6 +33,8 @@ flowchart TD
 | [账号与计费](./claude-account-billing-guide.md) | Claude 订阅、Console API Key、Claude Code 登录与计费归属 |
 | [LiteLLM 接入](./litellm.md) | LiteLLM Provider 配置、模型切换和 Docker 网络 |
 | [Strands Harness 验证](./strands-harness.md) | 客户端工具调用实验、结果和架构结论 |
+| [Claude Code CLI 架构与成本](./claude-code-cli-architecture-cost.md) | 10 页 PPT 的详细文字版和资料来源 |
+| [Claude Code CLI 演示文稿](./claude-code-cli-architecture-cost.pptx) | 10 页中文 PowerPoint |
 
 ## 核心调用链路
 
