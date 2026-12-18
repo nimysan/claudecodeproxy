@@ -33,8 +33,8 @@ flowchart TD
 | [账号与计费](./claude-account-billing-guide.md) | Claude 订阅、Console API Key、Claude Code 登录与计费归属 |
 | [LiteLLM 接入](./litellm.md) | LiteLLM Provider 配置、模型切换和 Docker 网络 |
 | [Strands Harness 验证](./strands-harness.md) | 客户端工具调用实验、结果和架构结论 |
-| [Claude Code CLI 架构与成本](./claude-code-cli-architecture-cost.md) | 10 页 PPT 的详细文字版和资料来源 |
-| [Claude Code CLI 演示文稿](./claude-code-cli-architecture-cost.pptx) | 10 页中文 PowerPoint |
+| [Claude Code CLI 架构与成本](./claude-code-cli-architecture-cost.md) | 8 页代理模型评估 PPT 的详细文字版和资料来源 |
+| [Claude Code CLI 演示文稿](./claude-code-cli-architecture-cost.pptx) | 8 页中文 PowerPoint |
 
 ## 核心调用链路
 

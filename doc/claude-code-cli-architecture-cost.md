@@ -1,233 +1,215 @@
-# Claude Code CLI：架构、场景与成本
+# claudecodeproxy：基于 Claude Code CLI 的模型代理评估
 
-> 资料截止：2026-12-18。本文是 10 页演示文稿的详细文字版，信息来自 Anthropic 官方 Claude Code 与 Claude Platform 文档。
+> 资料与实测截止：2026-12-18。本文件是 8 页演示文稿的详细文字版。
 
-## 第 1 页：封面
+## 第 1 页：封面与结论
 
-**主题：** Claude Code CLI：Agent 架构、适用场景与成本模型
+**主题：** claudecodeproxy：把 Claude Code 订阅包装成 Anthropic Messages API
 
-**核心问题：**
+**一句话结论：**
 
-- Claude Code 与普通聊天模型有什么不同？
-- Agent 循环、工具、上下文和安全边界如何协同？
-- 哪些任务适合交给 Claude Code？
-- 订阅与 API 模式的成本如何理解？
+claudecodeproxy 适合个人、本机、可信环境中的低到中频模型调用，可以把 Claude Code 订阅能力接入 Anthropic SDK 或 LiteLLM；但它不是完整 Claude API，也不适合多租户、强 SLA、高吞吐或客户端工具调用场景。
 
-## 第 2 页：执行摘要
+关键判断：
 
-Claude Code 是运行在终端、IDE、桌面端和云环境中的 Agent Harness。模型负责理解与决策，Harness 负责提供上下文、工具、权限、会话和验证闭环。
+- **价值：** 复用 Claude Code 登录与订阅额度，无需为每个本地程序配置真实 API Key；
+- **代价：** 每次请求启动 CLI 进程，受到五小时/每周额度和 CLI 行为约束；
+- **边界：** 文本、流式、图片、文档可用；标准 `tool_use/tool_result`、原生 thinking、精确 cache_control 不完整；
+- **推荐：** 本地和可信自动化走 CLI Proxy；生产工具调用和高可用服务走正式 Anthropic API。
 
-六个结论：
-
-1. **不是单次补全工具**：核心是“收集上下文 → 执行动作 → 验证结果”的循环。
-2. **工具决定行动能力**：文件、搜索、Shell、Web、代码智能、MCP 和子 Agent 构成执行面。
-3. **上下文决定质量和成本**：长会话、文件内容、命令输出和工具定义都会持续占用 Token。
-4. **权限决定风险上限**：Manual、Auto、Plan、Accept Edits、Sandbox 和规则共同限制操作。
-5. **适合可验证任务**：代码修改、测试修复、迁移、文档、研究和仓库级自动化效果最好。
-6. **成本高度依赖工作方式**：模型、上下文、缓存命中、并发 Agent 和任务长度比请求次数更重要。
-
-## 第 3 页：整体架构
+## 第 2 页：工作架构与请求链路
 
 ```mermaid
 flowchart LR
-    User["用户 / IDE / CI"]
-    Harness["Claude Code Harness"]
-    Context["上下文管理"]
-    Model["Claude 模型"]
-    Tools["文件 / Shell / Web / MCP"]
-    Safety["权限 / Sandbox / Hooks"]
-    Project["代码仓库与外部系统"]
+    Client["Anthropic SDK / LiteLLM / 本地程序"]
+    Proxy["claudecodeproxy<br/>127.0.0.1:3456"]
+    Convert["请求校验与转换"]
+    CLI["Claude Code CLI<br/>claude -p"]
+    Login[("Claude 订阅 OAuth<br/>或 Console API")]
+    Anthropic["Anthropic 服务"]
 
-    User --> Harness
-    Harness --> Context --> Model
-    Model --> Harness
-    Harness --> Safety --> Tools --> Project
-    Project --> Tools --> Harness
+    Client -->|"/v1/messages"| Proxy
+    Client -->|"/v1/models"| Proxy
+    Proxy --> Convert
+    Convert -->|"stdin + CLI flags"| CLI
+    Login --> CLI
+    CLI --> Anthropic
+    Anthropic --> CLI
+    CLI -->|"JSON / stream-json"| Proxy
+    Proxy --> Client
 ```
 
-架构分层：
+请求步骤：
 
-| 层 | 职责 |
-|---|---|
-| 交互层 | 终端、IDE、Desktop、Web、Remote Control、CI |
-| Harness | Agent 循环、会话、工具调度、结果流式输出 |
-| 模型层 | 任务理解、计划、代码推理、工具选择、结果判断 |
-| 工具层 | Read/Edit/Bash/Glob/Grep/Web/MCP/子 Agent |
-| 上下文层 | 对话、文件、命令输出、CLAUDE.md、Memory、Skills |
-| 安全层 | 权限模式、允许/拒绝规则、Sandbox、Hooks、审计 |
-| 执行环境 | 本机、Anthropic 云 VM、自托管环境、Remote Control |
+1. 接收 Anthropic Messages 风格 JSON；
+2. 校验模型、消息、`max_tokens` 和支持的控制字段；
+3. 把多轮消息压成一个 CLI 提示词；
+4. 图片、文档等 base64 内容落盘为临时文件；
+5. 启动独立 Claude CLI 进程；
+6. 把 CLI 结果和 SSE 事件转换成 Anthropic 风格响应；
+7. 返回 Token、缓存和错误信息并清理临时文件。
 
-## 第 4 页：Agent 循环
+安全边界：客户端没有代理 Key；默认只监听本机；Claude CLI 使用宿主机账号和权限。
 
-```mermaid
-flowchart LR
-    Prompt["任务"] --> Gather["收集上下文"]
-    Gather --> Decide["模型决策"]
-    Decide --> Act["调用工具"]
-    Act --> Observe["读取结果"]
-    Observe --> Verify{验证通过?}
-    Verify -->|否| Gather
-    Verify -->|是| Result["交付结果"]
-    User["用户纠偏"] -.-> Gather
-```
+## 第 3 页：已验证能力
 
-典型代码修复流程：
-
-1. 运行测试确认失败；
-2. 搜索相关代码和调用链；
-3. 阅读实现、配置和历史；
-4. 修改文件；
-5. 重新执行测试、静态检查和构建；
-6. 根据新结果继续修复；
-7. 汇报变更、验证和剩余风险。
-
-Agent 循环的价值在于每一步都根据上一步的新信息重新决策，而不是一次性生成整段答案。
-
-## 第 5 页：工具与扩展体系
-
-| 类别 | 能力 | 典型用途 |
-|---|---|---|
-| 文件工具 | 读取、编辑、新建、重构 | 跨文件功能开发 |
-| 搜索工具 | 文件匹配、正则搜索、符号定位 | 理解陌生代码库 |
-| 执行工具 | Shell、测试、构建、Git | 验证和自动化 |
-| Web 工具 | 搜索、抓取文档 | 调研依赖和错误 |
-| MCP | 连接数据库、工单、监控等外部服务 | 企业系统集成 |
-| Skills | 按需加载领域流程 | 固化团队最佳实践 |
-| Hooks | 工具调用前后执行确定性规则 | 安全门禁、格式化、审计 |
-| Subagents | 独立上下文并行处理 | 大规模搜索、评审、分工 |
-
-选择原则：
-
-- 优先使用本机 CLI，通常比大量 MCP 工具定义更节省上下文；
-- Skills 适合可复用工作流；
-- Hooks 适合必须确定执行的规则；
-- Subagents 只用于真正可并行或会淹没主上下文的任务。
-
-## 第 6 页：权限与安全架构
-
-```mermaid
-flowchart TD
-    Action["模型提出动作"] --> Mode{权限模式}
-    Mode -->|Plan| ReadOnly["只分析和计划"]
-    Mode -->|Manual| Ask["高风险动作询问用户"]
-    Mode -->|Auto| Classifier["安全分类器判断"]
-    Mode -->|Accept Edits| Edit["自动文件编辑"]
-    Ask --> Rules["Allow / Ask / Deny 规则"]
-    Classifier --> Rules
-    Edit --> Rules
-    Rules --> Sandbox["文件系统和网络 Sandbox"]
-    Sandbox --> Execute["执行工具"]
-    Execute --> Checkpoint["文件检查点 / Git"]
-```
-
-主要风险：
-
-- Prompt Injection 诱导读取或上传敏感数据；
-- Shell 命令影响数据库、云资源和远程系统；
-- 项目 MCP 配置加载不受信任程序；
-- `--dangerously-skip-permissions` 绕过人工确认；
-- 公开 Gateway 放大账号权限和额度风险。
-
-安全建议：最小权限、隔离环境、明确 deny 规则、审查网络访问、使用 Git/检查点、对第三方 MCP 做供应链审计。
-
-## 第 7 页：典型应用场景
-
-| 场景 | 适配度 | 原因 |
+| 能力 | 状态 | 实测结论 |
 |---|---:|---|
-| 跨文件功能开发 | 高 | 能理解仓库并执行测试闭环 |
-| Bug 定位与修复 | 高 | 可运行、观察、修改、复测 |
-| 大规模重构和迁移 | 高 | 支持计划、分阶段执行和子 Agent |
-| PR 审查和安全审计 | 高 | 能结合差异、代码和测试证据 |
-| 文档、报告、演示生成 | 高 | 可研究资料并生成文件 |
-| 数据分析和脚本自动化 | 中高 | 适合 CLI 可完成且结果可验证的任务 |
-| 纯低延迟聊天 | 低 | Harness 启动和工具上下文开销较大 |
-| 高吞吐无状态 API | 低 | 更适合直接 Messages API |
-| 强实时控制系统 | 低 | 推理延迟和非确定性不合适 |
-| 未隔离的公共多租户执行 | 高风险 | 工具权限和凭据边界难控制 |
+| 普通文本 | ✅ | Haiku、Sonnet、Opus 5.5 均返回正确结果 |
+| SSE 流式 | ✅ | 完整 message/content/delta/stop 事件序列 |
+| 图片 | ✅ | 测试图片正确识别为 cat |
+| 文档 | ✅ | 正确读取附件中的指定 Token |
+| 音频文件传递 | ⚠️ | 文件能传入 CLI，但宿主机缺少可靠语音转写能力 |
+| 动态模型配置 | ✅ | JSON 模型注册表，可运行时覆盖 |
+| `output_config.effort` | ✅ | 已映射到 CLI `--effort` |
+| 缓存统计 | ✅ | 返回 cache creation/read Token |
+| 服务端工具白名单 | ✅ | 启动参数控制 CLI 工具与 MCP |
+| 客户端 `tools` | ❌ | Strands 工具 Agent 返回 400，无法完成标准工具循环 |
+| thinking blocks | ❌ | CLI 不能完整模拟原生 API thinking 结构 |
+| 显式 cache_control | ❌ | CLI 自行缓存，不能保证 API 缓存断点与 TTL |
 
-## 第 8 页：上下文、缓存与性能
+模型目录可配置 21 个 ID，但代理“接受 ID”不等于订阅账号拥有对应模型权限；Mythos 等受限模型仍由上游判断。
 
-每轮请求的输入不只是用户提示词：
+## 第 4 页：性能与压力测试
+
+### 单请求实测
+
+| 场景 | 延迟 |
+|---|---:|
+| Haiku 5.5 简单请求 | 约 3–5 秒 |
+| Sonnet 5.5 简单请求 | 约 3 秒 |
+| Opus 5.5 简单请求 | 约 3 秒 |
+| 图片理解 | 约 5–11 秒 |
+| 中等任务 | 约 8–13 秒 |
+| 复杂任务 | 约 32–46 秒 |
+
+### 压力测试发现
+
+- 初次 1,200 请求测试：260 成功、940 失败；
+- 失败统一表现为 CLI `exit status 1`；
+- 增强错误解析后确认真实原因是上游 **HTTP 429**；
+- 错误正文：五小时会话额度耗尽，并给出重置时间；
+- 在额度充足时，并发 10 下连续 260 次请求全部成功；
+- 再持续加载 56 次后，三个模型同时进入 429。
+
+**结论：** 并发本身不是主要故障点；真正容量上限是共享订阅额度。它不能提供固定 RPM、TPM 或服务 SLA。
+
+## 第 5 页：成本与订阅额度
+
+### 实测 Token 记录
+
+第一次压力测试成功请求记录：
+
+| 模型 | 成功请求 | 输入 Token* | 输出 Token | API 等价费用下限 |
+|---|---:|---:|---:|---:|
+| Haiku 5.5 | 89 | 182 | 168,508 | $0.084 |
+| Sonnet 5.5 | 86 | 178 | 100,961 | $1.010 |
+| Opus 5.5 | 85 | 176 | 140,296 | $2.807 |
+| **合计** | **260** | **536** | **409,765** | **至少 $3.90** |
+
+\* 早期代理没有暴露缓存字段，因此输入成本明显低估。后续真实请求观测到：
 
 ```text
-系统提示 + 会话历史 + CLAUDE.md + Memory + 文件内容
-+ 工具定义 + 工具结果 + Skills + MCP 元数据
+普通输入：2 tokens
+缓存创建：约 6,600 tokens
+缓存读取：约 3,400 tokens
 ```
 
-主要成本驱动：
+因此一个五小时窗口在本次负载下的 API 等价价值可能接近或超过 $5，但不是官方固定额度。
 
-- 会话越长，每轮携带的历史越多；
-- 大文件、构建日志和命令输出会迅速填满上下文；
-- 多 Agent 各自拥有上下文，成本近似随活跃 Agent 数量增长；
-- MCP 工具定义和服务器说明占用上下文；
-- Compaction 会压缩历史，但可能丢失早期细节；
-- Prompt Cache 显著降低重复前缀成本，但缓存失效会产生重新写入费用。
+### 约束
 
-优化方式：任务切换时 `/clear`，长任务 `/compact`，缩短 CLAUDE.md，按任务选模型，裁剪日志，减少无用 MCP，把确定性预处理放到 Hooks。
+- Pro/Max 存在五小时会话额度和每周额度；
+- Claude 网页、Desktop、Claude Code 和此代理共享额度；
+- 切换 Haiku/Sonnet/Opus 不能绕过账号级限额；
+- Usage credits 可在额度耗尽后按标准 API 价格继续；
+- 实际折扣取决于模型组合、输出长度、缓存命中和每月使用频率。
 
-## 第 9 页：成本模型
+## 第 6 页：优势
 
-### API 基础价格（每百万 Token）
+1. **复用订阅身份**
+   本地客户端不需要持有 Anthropic API Key，代理使用宿主机 Claude Code 登录。
 
-| 模型 | 输入 | 输出 | Cache Read |
-|---|---:|---:|---:|
-| Haiku 5.5（≤100K 输入） | $0.10 | $0.50 | $0.01 |
-| Sonnet 5.5 | $2 | $10 | $0.10 |
-| Opus 5.5 | $4 | $20 | $0.20 |
-| Fable 5.2 | $8 | $40 | $0.20 |
+2. **接入成本低**
+   提供 `/v1/messages`、SSE 和 `/v1/models`，可接 Anthropic SDK、curl 和 LiteLLM。
 
-### Claude Code 企业用量参考
+3. **模型覆盖灵活**
+   JSON 注册表支持 Fable、Opus、Sonnet、Haiku 等模型 ID，无需改代码即可调整。
 
-Anthropic 官方成本文档给出的企业部署观察值：
+4. **多模态桥接**
+   图片和文档已实测可用，媒体文件自动落盘、授权和清理。
 
-- 每位开发者每个活跃日平均约 **$13**；
-- 每位开发者每月约 **$150–250**；
-- 90% 用户每个活跃日低于 **$30**。
+5. **CLI 自主能力强**
+   在可信任务中，Claude Code 可以使用文件、Shell、Web 和 MCP，完成完整任务后返回最终结果。
 
-这些数字是统计参考，不是价格承诺。订阅用户看到的 Estimated cost 是按 API 列表价估算，不等于订阅账单。
+6. **成本观测增强**
+   能记录输入、输出、缓存写入、缓存读取、延迟和上游错误。
 
-成本公式：
+7. **本地部署简单**
+   Go 单体服务，除 Claude CLI 外无运行时依赖；默认绑定回环地址。
 
-```text
-总成本 = 普通输入 + 输出 + 缓存写入 + 缓存读取
-       + 服务端工具 + 数据驻留溢价 + 多 Agent 并发
+## 第 7 页：劣势与不适用场景
+
+### 主要劣势
+
+- 每个请求启动新的 Claude CLI 进程，存在 2–3 秒以上基础延迟；
+- 使用订阅额度，容量动态且不可预先量化；
+- 多轮 Messages 会被压成提示词，不是原生服务端会话；
+- `max_tokens` 只能校验，无法由 CLI 严格限制输出；
+- 客户端 `tools/tool_choice`、原生 thinking、精确 cache_control 不兼容；
+- 当前没有客户端鉴权、租户隔离、预算和 TLS；
+- `--dangerously-skip-permissions` 在不可信环境中风险很高；
+- CLI 版本和本机配置变化可能改变行为。
+
+### 不适用场景
+
+| 场景 | 原因 |
+|---|---|
+| 公网多租户 API | 无下游 Key、权限和额度隔离 |
+| 有 SLA 的生产服务 | 五小时/每周额度不可预测 |
+| 高频实时聊天 | 进程启动和 Agent 上下文延迟较高 |
+| Strands/LangChain 工具循环 | 无标准 `tool_use/tool_result` 往返 |
+| 精确成本和 Token 上限 | CLI 抽象层无法完全控制 API 参数 |
+| 强审计、合规、数据驻留 | 需要正式 API 或企业网关能力 |
+| 大规模并发批处理 | 订阅额度会快速耗尽 |
+
+## 第 8 页：适用场景与推荐架构
+
+### 适合
+
+- 单人或小团队的本地开发辅助；
+- 可信内网中的低到中频文本、图片和文档任务；
+- 把 Claude 订阅接入个人脚本、Anthropic SDK 或 LiteLLM；
+- 自动生成文档、报告、代码和测试结果；
+- 由 Claude Code 自己完成工具执行，只要求最终文本或文件结果；
+- API 原型验证和模型能力评估。
+
+### 推荐双后端
+
+```mermaid
+flowchart LR
+    Client["客户端 / LiteLLM"] --> Route{任务类型}
+    Route -->|"低频、可信、最终结果"| CLIProxy["Claude CLI Proxy\n订阅额度"]
+    Route -->|"tools、SLA、高吞吐"| API["Anthropic API\n按 Token 计费"]
+    CLIProxy --> Claude["Claude Models"]
+    API --> Claude
 ```
 
-## 第 10 页：选型与落地建议
+### 决策建议
 
-### 选择 Claude Code
+- **个人开发：** 可以使用，性价比较高；
+- **内部可信自动化：** 可以使用，但应增加 Key、限流和工具白名单；
+- **LiteLLM 路由：** 适合作为低成本备用部署，不应作为唯一生产后端；
+- **Harness 工具 Agent：** 直接走 Anthropic API；
+- **正式生产服务：** 使用 API Key、预算、监控、重试和 SLA 设计。
 
-适用于任务需要：
+## 资料来源
 
-- 访问项目文件和终端；
-- 多轮执行与验证；
-- Git、测试、构建和外部工具；
-- 人工可中断、可审查、可恢复的 Agent 循环。
-
-### 选择直接 API
-
-适用于任务需要：
-
-- 高吞吐、低延迟、无状态调用；
-- 标准 `tool_use` / `tool_result` 客户端工具循环；
-- 精确缓存控制、thinking blocks 和 API 参数；
-- 多租户隔离和可预测的服务端扩缩容。
-
-### 建议落地路径
-
-1. 从单仓库、低风险任务试点；
-2. 建立权限、Sandbox 和凭据边界；
-3. 用真实任务测量成功率、延迟和 Token；
-4. 把高频流程沉淀为 Skills 和 Hooks；
-5. 对团队设置预算、并发、监控和审计；
-6. CLI Agent 与直接 API 分层使用，不强求一种接口覆盖所有场景。
-
-## 主要资料
-
-- [How Claude Code works](https://code.claude.com/docs/en/how-claude-code-works)
-- [Claude Code Security](https://code.claude.com/docs/en/security)
-- [Manage Claude Code costs](https://code.claude.com/docs/en/costs)
-- [Claude model pricing](https://platform.claude.com/docs/en/about-claude/pricing)
-- [Claude usage limits](https://support.claude.com/en/articles/11647753-how-do-usage-and-length-limits-work)
+- [Claude Code 工作机制](https://code.claude.com/docs/en/how-claude-code-works)
+- [Claude Code 安全说明](https://code.claude.com/docs/en/security)
+- [Claude Code 成本管理](https://code.claude.com/docs/en/costs)
+- [Anthropic 模型价格](https://platform.claude.com/docs/en/about-claude/pricing)
+- [Claude 使用额度](https://support.claude.com/en/articles/11647753-how-do-usage-and-length-limits-work)
+- 项目压力测试记录：`doc/load-test-results/`（本地生成，不纳入 Git）
 
 本文对官方资料进行了概括和转述。Content was rephrased for compliance with licensing restrictions.

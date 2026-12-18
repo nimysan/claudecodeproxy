@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Chinese Claude Code architecture/cost presentation."""
+"""Build the 8-slide claudecodeproxy evaluation deck."""
 
 from __future__ import annotations
 
@@ -21,353 +21,330 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUTPUT = ROOT / "doc/claude-code-cli-architecture-cost.pptx"
 
 FONT = "PingFang SC"
-BG = RGBColor(8, 15, 30)
-PANEL = RGBColor(18, 29, 49)
-PANEL_2 = RGBColor(24, 39, 64)
-TEXT = RGBColor(235, 242, 255)
-MUTED = RGBColor(151, 168, 197)
-CYAN = RGBColor(61, 214, 221)
-BLUE = RGBColor(86, 147, 255)
-PURPLE = RGBColor(171, 119, 255)
-GREEN = RGBColor(80, 211, 142)
-AMBER = RGBColor(255, 190, 92)
-RED = RGBColor(255, 105, 120)
+BG = RGBColor(7, 14, 28)
+PANEL = RGBColor(18, 30, 51)
+PANEL_ALT = RGBColor(25, 41, 67)
+TEXT = RGBColor(238, 245, 255)
+MUTED = RGBColor(154, 173, 202)
+CYAN = RGBColor(57, 216, 224)
+BLUE = RGBColor(86, 148, 255)
+PURPLE = RGBColor(178, 124, 255)
+GREEN = RGBColor(76, 211, 139)
+AMBER = RGBColor(255, 191, 91)
+RED = RGBColor(255, 104, 121)
 
 SLIDE_W = Inches(13.333)
 SLIDE_H = Inches(7.5)
 
 
-def set_text_style(run, size=18, color=TEXT, bold=False):
+def style_run(run, size=18, color=TEXT, bold=False):
     run.font.name = FONT
     run.font.size = Pt(size)
     run.font.color.rgb = color
     run.font.bold = bold
-    properties = run._r.get_or_add_rPr()
-    east_asian = properties.find(qn("a:ea"))
+    props = run._r.get_or_add_rPr()
+    east_asian = props.find(qn("a:ea"))
     if east_asian is None:
         east_asian = OxmlElement("a:ea")
-        properties.append(east_asian)
+        props.append(east_asian)
     east_asian.set("typeface", FONT)
 
 
-def fill_shape(shape, color, line=None, radius=False):
+def color_shape(shape, fill, line=None):
     shape.fill.solid()
-    shape.fill.fore_color.rgb = color
-    shape.line.color.rgb = line or color
+    shape.fill.fore_color.rgb = fill
+    shape.line.color.rgb = line or fill
     shape.line.width = Pt(1.2)
 
 
 def add_text(slide, text, x, y, w, h, size=18, color=TEXT, bold=False,
-             align=PP_ALIGN.LEFT, valign=MSO_ANCHOR.TOP, margin=0.08):
+             align=PP_ALIGN.LEFT, valign=MSO_ANCHOR.TOP):
     box = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
     frame = box.text_frame
     frame.clear()
-    frame.margin_left = Inches(margin)
-    frame.margin_right = Inches(margin)
-    frame.margin_top = Inches(margin)
-    frame.margin_bottom = Inches(margin)
+    frame.margin_left = Inches(0.07)
+    frame.margin_right = Inches(0.07)
+    frame.margin_top = Inches(0.05)
+    frame.margin_bottom = Inches(0.04)
     frame.vertical_anchor = valign
+    frame.word_wrap = True
     paragraph = frame.paragraphs[0]
     paragraph.alignment = align
     run = paragraph.add_run()
     run.text = text
-    set_text_style(run, size, color, bold)
+    style_run(run, size, color, bold)
     return box
 
 
-def add_bullets(slide, items, x, y, w, h, size=15, color=TEXT, bullet_color=CYAN,
-                spacing=7):
-    box = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
-    frame = box.text_frame
-    frame.clear()
-    frame.margin_left = Inches(0.08)
-    frame.margin_right = Inches(0.04)
-    frame.margin_top = Inches(0.04)
-    frame.word_wrap = True
-    for index, item in enumerate(items):
-        p = frame.paragraphs[0] if index == 0 else frame.add_paragraph()
-        p.space_after = Pt(spacing)
-        p.level = 0
-        bullet = p.add_run()
-        bullet.text = "●  "
-        set_text_style(bullet, size - 2, bullet_color, True)
-        body = p.add_run()
-        body.text = item
-        set_text_style(body, size, color, False)
-    return box
-
-
-def add_box(slide, x, y, w, h, title, body="", accent=CYAN, title_size=17,
-            body_size=12):
+def add_box(slide, x, y, w, h, title, body="", accent=CYAN,
+            title_size=17, body_size=12):
     shape = slide.shapes.add_shape(
         MSO_SHAPE.ROUNDED_RECTANGLE, Inches(x), Inches(y), Inches(w), Inches(h)
     )
-    fill_shape(shape, PANEL, accent)
-    add_text(slide, title, x + 0.16, y + 0.12, w - 0.32, 0.38,
+    color_shape(shape, PANEL, accent)
+    add_text(slide, title, x + 0.15, y + 0.11, w - 0.3, 0.38,
              title_size, accent, True)
     if body:
-        add_text(slide, body, x + 0.16, y + 0.56, w - 0.32, h - 0.68,
+        add_text(slide, body, x + 0.15, y + 0.52, w - 0.3, h - 0.6,
                  body_size, TEXT)
     return shape
 
 
-def add_header(slide, number, title, subtitle=None):
-    add_text(slide, f"{number:02d}", 0.45, 0.3, 0.6, 0.38, 13, CYAN, True)
-    add_text(slide, title, 1.0, 0.22, 11.7, 0.55, 26, TEXT, True)
+def add_header(slide, number, title, subtitle=""):
+    add_text(slide, f"{number:02d}", 0.45, 0.27, 0.6, 0.35, 13, CYAN, True)
+    add_text(slide, title, 1.0, 0.18, 11.7, 0.55, 26, TEXT, True)
     if subtitle:
-        add_text(slide, subtitle, 1.02, 0.72, 11.5, 0.34, 11, MUTED)
-    line = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0.45), Inches(1.08), Inches(12.4), Inches(0.02))
-    fill_shape(line, RGBColor(49, 68, 96))
+        add_text(slide, subtitle, 1.02, 0.7, 11.5, 0.3, 11, MUTED)
+    line = slide.shapes.add_shape(
+        MSO_SHAPE.RECTANGLE, Inches(0.45), Inches(1.06), Inches(12.35), Inches(0.02)
+    )
+    color_shape(line, RGBColor(47, 68, 98))
 
 
 def add_footer(slide, number, source=""):
-    add_text(slide, source, 0.48, 7.12, 11.7, 0.2, 8, MUTED)
-    add_text(slide, str(number), 12.2, 7.08, 0.6, 0.24, 9, MUTED, True, PP_ALIGN.RIGHT)
+    add_text(slide, source, 0.48, 7.10, 11.6, 0.2, 8, MUTED)
+    add_text(slide, str(number), 12.25, 7.07, 0.5, 0.22, 9, MUTED, True, PP_ALIGN.RIGHT)
 
 
-def add_connector(slide, x1, y1, x2, y2, color=CYAN, width=2.0):
+def add_connector(slide, x1, y1, x2, y2, color=CYAN):
     line = slide.shapes.add_connector(
         MSO_CONNECTOR.STRAIGHT, Inches(x1), Inches(y1), Inches(x2), Inches(y2)
     )
     line.line.color.rgb = color
-    line.line.width = Pt(width)
+    line.line.width = Pt(2)
     line.line.end_arrowhead = True
-    return line
 
 
 def new_slide(prs):
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    bg = slide.background.fill
-    bg.solid()
-    bg.fore_color.rgb = BG
+    fill = slide.background.fill
+    fill.solid()
+    fill.fore_color.rgb = BG
     return slide
+
+
+def apply_table_style(table, header_color=CYAN, font_size=11):
+    for row in range(len(table.rows)):
+        for col in range(len(table.columns)):
+            cell = table.cell(row, col)
+            cell.fill.solid()
+            cell.fill.fore_color.rgb = RGBColor(34, 58, 84) if row == 0 else (PANEL if row % 2 else PANEL_ALT)
+            cell.margin_left = Inches(0.08)
+            cell.margin_right = Inches(0.05)
+            cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+            for paragraph in cell.text_frame.paragraphs:
+                paragraph.alignment = PP_ALIGN.LEFT
+                for run in paragraph.runs:
+                    style_run(run, font_size + 1 if row == 0 else font_size,
+                              header_color if row == 0 else TEXT, row == 0)
 
 
 def slide_1(prs):
     slide = new_slide(prs)
-    glow = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(9.4), Inches(-1.2), Inches(5.2), Inches(5.2))
-    glow.fill.solid(); glow.fill.fore_color.rgb = RGBColor(20, 61, 90); glow.line.fill.background()
-    add_text(slide, "CLAUDE CODE CLI", 0.72, 0.62, 6.6, 0.45, 15, CYAN, True)
-    add_text(slide, "Agent 架构、应用场景\n与成本模型", 0.68, 1.25, 8.5, 1.75, 36, TEXT, True)
-    add_text(slide, "从模型推理到工具执行，从上下文治理到团队成本", 0.72, 3.25, 8.5, 0.5, 18, MUTED)
-    for idx, (label, color) in enumerate([
-        ("Agentic Loop", CYAN), ("Tools & MCP", PURPLE), ("Cost & Cache", GREEN)
-    ]):
-        x = 0.72 + idx * 2.35
-        shape = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(x), Inches(4.28), Inches(2.05), Inches(0.55))
-        fill_shape(shape, PANEL, color)
-        add_text(slide, label, x, 4.38, 2.05, 0.25, 12, color, True, PP_ALIGN.CENTER)
-    add_box(slide, 9.25, 2.0, 3.15, 2.55, "一句话定位",
-            "模型负责理解与决策；\nClaude Code Harness 负责上下文、工具、权限、执行与验证闭环。",
-            CYAN, 18, 15)
-    add_text(slide, "2026 · 技术决策版", 0.72, 6.55, 4, 0.35, 12, MUTED)
-    add_footer(slide, 1, "资料：Claude Code 官方文档 · 2026-12-18")
+    glow = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(9.5), Inches(-1.2), Inches(5), Inches(5))
+    glow.fill.solid(); glow.fill.fore_color.rgb = RGBColor(20, 67, 91); glow.line.fill.background()
+    add_text(slide, "CLAUDE CODE CLI PROXY", 0.72, 0.62, 6.8, 0.4, 15, CYAN, True)
+    add_text(slide, "订阅代理模型评估", 0.68, 1.35, 7.8, 0.75, 38, TEXT, True)
+    add_text(slide, "优势 · 劣势 · 成本 · 性能 · 适用边界", 0.72, 2.28, 8.2, 0.5, 21, MUTED)
+    add_box(slide, 9.15, 1.68, 3.25, 2.55, "一句话结论",
+            "适合个人、本机、可信环境中的低到中频调用；不适合作为多租户、高 SLA 或标准工具调用后端。",
+            CYAN, 19, 15)
+    labels = [("Anthropic API 风格", BLUE), ("Claude 订阅额度", GREEN), ("Go 单体代理", PURPLE)]
+    for idx, (label, color) in enumerate(labels):
+        x = 0.72 + idx * 2.45
+        shape = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(x), Inches(3.55), Inches(2.18), Inches(0.58))
+        color_shape(shape, PANEL, color)
+        add_text(slide, label, x, 3.70, 2.18, 0.24, 12, color, True, PP_ALIGN.CENTER)
+    add_text(slide, "基于真实模型、流式、多模态、压力与 Strands Harness 测试", 0.72, 5.25, 8.0, 0.48, 16, AMBER, True)
+    add_text(slide, "2026-12 · 实测决策版", 0.72, 6.48, 4.0, 0.3, 11, MUTED)
+    add_footer(slide, 1, "项目：nimysan/claudecodeproxy")
 
 
 def slide_2(prs):
-    slide = new_slide(prs); add_header(slide, 2, "执行摘要", "六个结论定义 Claude Code 的价值边界")
-    cards = [
-        ("01  Agent 循环", "收集上下文 → 行动 → 验证，而非一次性补全", CYAN),
-        ("02  工具即行动力", "文件、Shell、Web、MCP 把推理变成执行", BLUE),
-        ("03  上下文决定成本", "历史、文件、日志和工具定义持续占用 Token", PURPLE),
-        ("04  权限决定风险", "规则、模式、Sandbox 和 Hooks 限制影响范围", RED),
-        ("05  适合可验证任务", "编码、修复、迁移、审查、文档和研究", GREEN),
-        ("06  分层而非万能", "CLI Agent 与直接 API 服务解决不同问题", AMBER),
-    ]
-    for idx, (title, body, color) in enumerate(cards):
-        col, row = idx % 2, idx // 2
-        add_box(slide, 0.65 + col * 6.15, 1.35 + row * 1.72, 5.72, 1.38, title, body, color, 17, 13)
-    add_footer(slide, 2, "核心判断：模型 + Harness + 工具 + 安全边界")
+    slide = new_slide(prs)
+    add_header(slide, 2, "工作架构与请求链路", "HTTP 请求被转换为每请求一个 Claude CLI 进程")
+    add_box(slide, 0.55, 2.05, 1.75, 1.25, "客户端", "Anthropic SDK\nLiteLLM\n本地程序", CYAN, 17, 12)
+    add_box(slide, 2.75, 1.72, 2.15, 1.9, "claudecodeproxy", "路由与校验\n消息转换\nSSE / 错误解析", BLUE, 18, 12)
+    add_box(slide, 5.35, 1.72, 2.15, 1.9, "Claude CLI", "claude -p\n模型 / effort\n工具白名单", PURPLE, 18, 12)
+    add_box(slide, 7.95, 1.72, 2.05, 1.9, "认证", "订阅 OAuth\n或 Console API", GREEN, 18, 12)
+    add_box(slide, 10.45, 2.05, 2.25, 1.25, "Anthropic", "模型推理\n额度与限流", AMBER, 17, 12)
+    for x1, x2 in [(2.3, 2.75), (4.9, 5.35), (7.5, 7.95), (10.0, 10.45)]:
+        add_connector(slide, x1, 2.68, x2, 2.68)
+    add_box(slide, 1.05, 4.3, 3.45, 1.3, "Messages 转换",
+            "多轮消息压成单个提示词；图片和文档落盘后通过 --add-dir 提供给 CLI。", CYAN, 16, 12)
+    add_box(slide, 4.95, 4.3, 3.45, 1.3, "每请求新进程",
+            "隔离简单，但带来 2–3 秒以上基础启动延迟和宿主机进程开销。", PURPLE, 16, 12)
+    add_box(slide, 8.85, 4.3, 3.45, 1.3, "共享额度",
+            "所有客户端共用宿主机 Claude 账号的五小时和每周额度。", RED, 16, 12)
+    add_text(slide, "默认无客户端 Key，仅监听 127.0.0.1；公开部署必须补鉴权、TLS、限流和隔离。",
+             1.0, 6.1, 11.3, 0.42, 15, RED, True, PP_ALIGN.CENTER)
+    add_footer(slide, 2, "实测接口：/v1/messages · /v1/models · /health")
 
 
 def slide_3(prs):
-    slide = new_slide(prs); add_header(slide, 3, "整体架构", "Claude Code 是模型外部的 Agent Harness")
-    add_box(slide, 0.55, 2.25, 1.6, 1.0, "交互层", "Terminal / IDE\nDesktop / CI", CYAN, 16, 11)
-    add_box(slide, 2.55, 1.55, 2.0, 2.38, "Harness", "Agent Loop\n会话管理\n流式事件\n结果验证", BLUE, 18, 12)
-    add_box(slide, 5.05, 1.35, 2.05, 1.35, "上下文", "历史 / 文件\nCLAUDE.md / Memory", PURPLE, 16, 11)
-    add_box(slide, 5.05, 3.15, 2.05, 1.35, "Claude 模型", "理解 · 计划\n选择工具 · 判断结果", GREEN, 16, 11)
-    add_box(slide, 7.65, 1.35, 2.1, 1.35, "安全层", "权限模式\n规则 / Sandbox / Hooks", RED, 16, 11)
-    add_box(slide, 7.65, 3.15, 2.1, 1.35, "工具层", "Files / Shell / Web\nMCP / Subagents", AMBER, 16, 11)
-    add_box(slide, 10.35, 2.25, 2.35, 1.0, "执行环境", "Local / Cloud\nRemote Control", CYAN, 16, 11)
-    for points in [(2.15,2.75,2.55,2.75),(4.55,2.25,5.05,2.05),(4.55,3.3,5.05,3.82),(7.1,2.05,7.65,2.05),(7.1,3.82,7.65,3.82),(9.75,2.05,10.35,2.75),(9.75,3.82,10.35,2.75)]:
-        add_connector(slide,*points)
-    add_text(slide, "模型负责‘想什么’，Harness 决定‘能看到什么、能做什么、做到哪一步必须停’。",
-             1.0, 5.45, 11.3, 0.55, 18, TEXT, True, PP_ALIGN.CENTER)
-    add_footer(slide, 3, "来源：[1] How Claude Code works")
+    slide = new_slide(prs)
+    add_header(slide, 3, "已验证能力矩阵", "区分真正兼容、文件桥接和明确不支持")
+    rows = [
+        ("文本 / SSE", "通过", "三种 5.5 模型与完整流式事件"),
+        ("图片 / 文档", "通过", "图片识别与文档 Token 读取成功"),
+        ("音频", "部分", "文件可传递；转写依赖宿主机工具"),
+        ("模型配置", "通过", "JSON 注册表，运行时覆盖"),
+        ("effort / 缓存统计", "通过", "CLI effort；返回 cache create/read"),
+        ("服务端工具 / MCP", "通过", "启动参数固定白名单"),
+        ("客户端 tools", "不支持", "Strands 工具 Agent 返回 400"),
+        ("thinking / cache_control", "不支持", "CLI 无法完整模拟原生结构"),
+    ]
+    table = slide.shapes.add_table(len(rows)+1, 3, Inches(0.65), Inches(1.34), Inches(12.0), Inches(5.25)).table
+    widths = [2.65, 1.55, 7.8]
+    for idx, width in enumerate(widths): table.columns[idx].width = Inches(width)
+    for col, text in enumerate(("能力", "状态", "验证结果")): table.cell(0, col).text = text
+    for row_idx, row in enumerate(rows, 1):
+        for col_idx, value in enumerate(row): table.cell(row_idx, col_idx).text = value
+    apply_table_style(table, CYAN, 11)
+    for row_idx, status in enumerate([r[1] for r in rows], 1):
+        color = GREEN if status == "通过" else (AMBER if status == "部分" else RED)
+        for run in table.cell(row_idx, 1).text_frame.paragraphs[0].runs:
+            run.font.color.rgb = color; run.font.bold = True
+    add_footer(slide, 3, "模型 ID 可配置，不代表当前订阅账号拥有每个受限模型的访问权")
 
 
 def slide_4(prs):
-    slide = new_slide(prs); add_header(slide, 4, "Agentic Loop", "每次工具结果都会改变下一步决策")
-    boxes = [
-        (0.75, 2.25, "1  收集上下文", "搜索文件、读取代码\n查看 Git 与测试状态", CYAN),
-        (3.75, 2.25, "2  模型决策", "拆分步骤、选择工具\n评估新证据", PURPLE),
-        (6.75, 2.25, "3  执行动作", "编辑文件、运行命令\n调用 Web / MCP", AMBER),
-        (9.75, 2.25, "4  验证结果", "测试、静态检查、构建\n判断是否继续", GREEN),
-    ]
-    for x, y, title, body, color in boxes:
-        add_box(slide, x, y, 2.55, 1.55, title, body, color, 16, 12)
-    for x1, x2 in [(3.3,3.75),(6.3,6.75),(9.3,9.75)]:
-        add_connector(slide,x1,3.02,x2,3.02)
-    add_connector(slide,11.0,3.8,11.0,5.1,GREEN)
-    add_connector(slide,11.0,5.1,2.0,5.1,GREEN)
-    add_connector(slide,2.0,5.1,2.0,3.8,GREEN)
-    add_text(slide, "失败或证据不足：返回上下文收集", 4.0, 4.88, 5.0, 0.36, 13, GREEN, True, PP_ALIGN.CENTER)
-    add_box(slide, 1.1, 5.65, 11.15, 0.78, "用户始终在循环中",
-            "可随时中断、补充事实、限制范围、拒绝高风险动作或要求换一种方案。", BLUE, 15, 12)
-    add_footer(slide, 4, "来源：[1] 官方三阶段模型：gather context · take action · verify results")
+    slide = new_slide(prs)
+    add_header(slide, 4, "性能与压力测试", "额度充足时并发稳定；真正上限来自订阅窗口")
+    data = CategoryChartData()
+    data.categories = ["简单", "中等", "复杂", "多模态"]
+    data.add_series("Haiku 5.5", (4.2, 12.7, 31.6, 6.3))
+    data.add_series("Sonnet 5.5", (3.3, 8.3, 44.7, 7.3))
+    data.add_series("Opus 5.5", (3.1, 11.9, 45.5, 11.3))
+    chart = slide.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(0.65), Inches(1.35), Inches(7.15), Inches(4.85), data).chart
+    chart.has_legend = True; chart.legend.position = XL_LEGEND_POSITION.BOTTOM; chart.legend.include_in_layout = False
+    chart.value_axis.has_major_gridlines = True; chart.value_axis.maximum_scale = 50
+    chart.category_axis.tick_labels.font.name = FONT; chart.category_axis.tick_labels.font.size = Pt(11); chart.category_axis.tick_labels.font.color.rgb = TEXT
+    chart.value_axis.tick_labels.font.name = FONT; chart.value_axis.tick_labels.font.size = Pt(9); chart.value_axis.tick_labels.font.color.rgb = MUTED
+    for idx, color in enumerate((CYAN, PURPLE, AMBER)):
+        chart.series[idx].format.fill.solid(); chart.series[idx].format.fill.fore_color.rgb = color
+    add_text(slide, "成功请求平均延迟（秒）", 2.0, 1.2, 4.5, 0.3, 12, MUTED, True, PP_ALIGN.CENTER)
+    add_box(slide, 8.25, 1.35, 4.25, 1.4, "额度充足时", "并发 10 连续 260 次请求：260/260 成功。", GREEN, 18, 13)
+    add_box(slide, 8.25, 3.0, 4.25, 1.65, "额度耗尽时", "持续 56 次后，Haiku / Sonnet / Opus 同时返回上游 429。", RED, 18, 13)
+    add_box(slide, 8.25, 4.9, 4.25, 1.3, "结论", "并发不是主要故障点；订阅额度决定容量，无法承诺固定 RPM / TPM。", AMBER, 18, 13)
+    add_footer(slide, 4, "真实错误：You've hit your 5-hour limit · API status 429")
 
 
 def slide_5(prs):
-    slide = new_slide(prs); add_header(slide, 5, "工具与扩展体系", "把模型能力连接到真实工作环境")
-    rows = [
-        ("文件与搜索", "Read / Edit / Glob / Grep", "跨文件开发、代码理解"),
-        ("执行", "Bash / Git / Test / Build", "验证、发布、自动化"),
-        ("Web", "Search / Fetch", "官方文档、错误调研"),
-        ("MCP", "数据库 / 工单 / 监控", "企业外部系统集成"),
-        ("Skills / Hooks", "流程知识 / 确定性门禁", "复用与治理"),
-        ("Subagents", "独立上下文并行", "大规模搜索和评审"),
-    ]
-    table = slide.shapes.add_table(len(rows)+1, 3, Inches(0.75), Inches(1.4), Inches(11.85), Inches(4.65)).table
-    widths=[2.3,4.1,5.45]
-    for i,w in enumerate(widths): table.columns[i].width=Inches(w)
-    headers=["类别","能力","最适合的任务"]
-    for c,header in enumerate(headers):
-        cell=table.cell(0,c); cell.text=header; cell.fill.solid(); cell.fill.fore_color.rgb=RGBColor(34,61,84)
-    for r,row in enumerate(rows,1):
-        for c,value in enumerate(row):
-            cell=table.cell(r,c); cell.text=value; cell.fill.solid(); cell.fill.fore_color.rgb=PANEL if r%2 else PANEL_2
-    for r in range(len(rows)+1):
-        for c in range(3):
-            cell=table.cell(r,c); cell.margin_left=Inches(.1); cell.margin_right=Inches(.06)
-            cell.vertical_anchor=MSO_ANCHOR.MIDDLE
-            for p in cell.text_frame.paragraphs:
-                for run in p.runs: set_text_style(run, 12 if r else 13, TEXT if r else CYAN, r==0)
-    add_text(slide, "选择原则：CLI 优先于大规模 MCP；Skills 承载流程；Hooks 承载必须执行的规则；Subagents 只用于真正并行。",
-             0.85, 6.3, 11.65, 0.46, 14, MUTED, True, PP_ALIGN.CENTER)
-    add_footer(slide, 5, "来源：[1] Tools · Skills · MCP · Hooks · Subagents")
+    slide = new_slide(prs)
+    add_header(slide, 5, "成本与额度经济性", "API 等价价值可测，但订阅不是固定 Token 包")
+    data = CategoryChartData()
+    data.categories = ["Haiku", "Sonnet", "Opus"]
+    data.add_series("API 等价费用 $", (0.084, 1.010, 2.807))
+    chart = slide.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(0.65), Inches(1.45), Inches(5.7), Inches(4.45), data).chart
+    chart.has_legend = False; chart.value_axis.has_major_gridlines = True; chart.value_axis.maximum_scale = 3.2
+    chart.category_axis.tick_labels.font.name = FONT; chart.category_axis.tick_labels.font.size = Pt(11); chart.category_axis.tick_labels.font.color.rgb = TEXT
+    chart.value_axis.tick_labels.font.name = FONT; chart.value_axis.tick_labels.font.size = Pt(9); chart.value_axis.tick_labels.font.color.rgb = MUTED
+    chart.series[0].format.fill.solid(); chart.series[0].format.fill.fore_color.rgb = PURPLE
+    add_box(slide, 6.75, 1.45, 2.55, 1.25, "$3.90+", "260 个成功请求的 API 等价费用下限", CYAN, 24, 11)
+    add_box(slide, 9.65, 1.45, 2.55, 1.25, "≈ $5?", "计入缓存写入/读取后可能接近或超过", AMBER, 24, 11)
+    add_box(slide, 6.75, 3.05, 5.45, 1.4, "缓存实测", "普通输入 2 tokens；缓存创建约 6.6K；缓存读取约 3.4K。早期统计明显低估输入成本。", GREEN, 18, 13)
+    add_box(slide, 6.75, 4.8, 5.45, 1.35, "不可外推为固定额度", "五小时与每周限制共享；模型、输出、上下文和缓存共同决定可用量。", RED, 18, 13)
+    add_footer(slide, 5, "官方价格：Haiku $0.1/$0.5 · Sonnet $2/$10 · Opus $4/$20（输入/输出 MTok）")
 
 
 def slide_6(prs):
-    slide = new_slide(prs); add_header(slide, 6, "权限与安全架构", "Agent 能力越强，边界越要前置")
-    stages=[("模型提出动作",CYAN),("权限模式",BLUE),("Allow / Ask / Deny",PURPLE),("Sandbox",RED),("执行与检查点",GREEN)]
-    for i,(label,color) in enumerate(stages):
-        x=0.65+i*2.55
-        add_box(slide,x,1.55,2.1,0.9,label,"",color,15,11)
-        if i<len(stages)-1: add_connector(slide,x+2.1,2.0,x+2.55,2.0,color)
-    risks=[
-        ("Prompt Injection","恶意文本诱导读取或上传数据"),
-        ("Shell Blast Radius","命令可影响数据库、云和远程系统"),
-        ("MCP Supply Chain","第三方服务器可能执行不受信任代码"),
-        ("Bypass Permissions","跳过确认会移除关键人工门禁"),
+    slide = new_slide(prs)
+    add_header(slide, 6, "优势", "为什么它对个人和可信本地自动化有价值")
+    cards = [
+        ("复用订阅身份", "本地程序无需持有真实 Anthropic API Key。", CYAN),
+        ("接入简单", "Anthropic 风格 Messages、SSE、Models。", BLUE),
+        ("模型可配置", "JSON 注册表动态增删模型 ID。", PURPLE),
+        ("多模态桥接", "图片与文档已完成真实验证。", GREEN),
+        ("CLI 自主执行", "可信任务可用文件、Shell、Web、MCP。", AMBER),
+        ("成本可观测", "延迟、输入、输出、缓存和错误均可记录。", CYAN),
+        ("部署轻量", "Go 单体服务，仅依赖 Claude CLI。", BLUE),
+        ("LiteLLM 可路由", "可作为个人低成本后端或备用部署。", GREEN),
     ]
-    for idx,(title,body) in enumerate(risks):
-        col,row=idx%2,idx//2
-        add_box(slide,0.85+col*6.1,3.05+row*1.45,5.6,1.12,title,body,RED if idx<2 else AMBER,15,12)
-    add_text(slide,"最小权限 · 隔离环境 · 明确拒绝规则 · Git/检查点 · 网络与凭据审计",
-             1.0,6.22,11.3,.45,16,GREEN,True,PP_ALIGN.CENTER)
-    add_footer(slide, 6, "来源：[2] Claude Code Security")
+    for idx, (title, body, color) in enumerate(cards):
+        col, row = idx % 2, idx // 2
+        add_box(slide, 0.65 + col * 6.15, 1.32 + row * 1.35, 5.75, 1.08, title, body, color, 16, 12)
+    add_footer(slide, 6, "最强价值：把 Claude Code 的订阅与自主执行能力接入本地程序")
 
 
 def slide_7(prs):
-    slide = new_slide(prs); add_header(slide, 7, "适用场景矩阵", "优先选择可验证、可回滚、可用 CLI 完成的任务")
-    scenarios=[
-        ("跨文件功能开发","高","理解仓库并执行测试闭环",GREEN),
-        ("Bug 定位与修复","高","观察 → 修改 → 复测",GREEN),
-        ("重构与迁移","高","计划、分阶段执行、子 Agent",GREEN),
-        ("PR / 安全审查","高","结合差异、代码和测试证据",GREEN),
-        ("文档与研究","高","检索资料并生成交付物",CYAN),
-        ("数据与脚本自动化","中高","适合结果可验证的 CLI 任务",CYAN),
-        ("低延迟聊天 API","低","Harness 启动和上下文开销较大",AMBER),
-        ("公共多租户执行","高风险","权限、凭据和额度难隔离",RED),
-    ]
-    for idx,(name,rating,reason,color) in enumerate(scenarios):
-        col,row=idx%2,idx//2; x=.62+col*6.25; y=1.32+row*1.32
-        shape=slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE,Inches(x),Inches(y),Inches(5.9),Inches(1.02)); fill_shape(shape,PANEL,color)
-        add_text(slide,name,x+.16,y+.1,2.15,.3,14,TEXT,True)
-        add_text(slide,rating,x+2.35,y+.1,.72,.3,13,color,True,PP_ALIGN.CENTER)
-        add_text(slide,reason,x+3.15,y+.08,2.55,.55,11,MUTED)
-    add_footer(slide, 7, "判断标准：是否需要行动、是否能验证、是否可回滚、权限是否可控")
+    slide = new_slide(prs)
+    add_header(slide, 7, "劣势与不适用场景", "不要把个人订阅代理误当成生产级模型服务")
+    add_box(slide, 0.65, 1.32, 5.95, 4.95, "主要劣势",
+            "• 每请求启动 CLI，基础延迟约 2–3 秒以上\n"
+            "• 五小时/每周额度动态且不可预测\n"
+            "• 多轮消息被压成提示词，不是原生会话\n"
+            "• max_tokens 无法由 CLI 严格限制\n"
+            "• 客户端 tools / thinking / cache_control 不兼容\n"
+            "• 默认无客户端鉴权、租户隔离和 TLS\n"
+            "• --dangerously-skip-permissions 风险高\n"
+            "• CLI 版本和本机配置会影响行为",
+            RED, 20, 15)
+    add_box(slide, 6.83, 1.32, 5.85, 4.95, "不适用场景",
+            "• 公网多租户 API\n"
+            "• 有 SLA 的生产服务\n"
+            "• 高频、低延迟实时聊天\n"
+            "• Strands / LangChain 客户端工具循环\n"
+            "• 精确 Token 上限和成本预算\n"
+            "• 强审计、数据驻留和合规场景\n"
+            "• 大规模并发批处理\n"
+            "• 依赖原生 tool_use / tool_result 的 Agent",
+            AMBER, 20, 15)
+    add_footer(slide, 7, "核心风险：权限边界不够强，容量边界不可预测，API 语义不完整")
 
 
 def slide_8(prs):
-    slide = new_slide(prs); add_header(slide, 8, "上下文、缓存与性能", "真正昂贵的是不断增长的上下文，而不是消息计数")
-    layers=[("用户提示",CYAN),("会话历史",BLUE),("文件与日志",PURPLE),("工具定义/结果",AMBER),("CLAUDE.md / Memory",GREEN)]
-    for idx,(label,color) in enumerate(layers):
-        y=1.35+idx*.82; w=4.6-idx*.35; x=.75+idx*.17
-        shape=slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE,Inches(x),Inches(y),Inches(w),Inches(.62)); fill_shape(shape,color,color)
-        add_text(slide,label,x,y+.12,w,.25,12,BG,True,PP_ALIGN.CENTER)
-    add_text(slide,"每一轮都会重新携带有效上下文",.7,5.72,4.7,.35,14,TEXT,True,PP_ALIGN.CENTER)
-    add_box(slide,5.65,1.35,3.15,1.35,"缓存命中","重复前缀按更低价格读取；长系统提示和稳定上下文收益最大。",GREEN,17,12)
-    add_box(slide,9.15,1.35,3.15,1.35,"缓存失效","工具定义变化、Compaction 和上下文重写会触发重新写入。",RED,17,12)
-    add_box(slide,5.65,3.1,3.15,1.35,"性能驱动","模型、输出长度、工具次数、并发 Agent、网络和缓存状态。",CYAN,17,12)
-    add_box(slide,9.15,3.1,3.15,1.35,"优化动作","/clear、/compact、裁剪日志、精简规则、关闭无用 MCP。",BLUE,17,12)
-    add_text(slide,"多 Agent 各自拥有上下文，Token 用量大致随活跃 Agent 数和运行时长增长。",
-             5.8,5.35,6.35,.6,15,AMBER,True,PP_ALIGN.CENTER)
-    add_footer(slide, 8, "来源：[3] Manage costs · Prompt cache statistics")
-
-
-def slide_9(prs):
-    slide = new_slide(prs); add_header(slide, 9, "成本模型", "模型价格只是起点；缓存、上下文和并发决定实际账单")
-    chart_data=CategoryChartData(); chart_data.categories=["Haiku 5.5","Sonnet 5.5","Opus 5.5","Fable 5.2"]
-    chart_data.add_series("输入 $/MTok",(0.1,2,4,8)); chart_data.add_series("输出 $/MTok",(0.5,10,20,40))
-    chart=slide.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED,Inches(.65),Inches(1.35),Inches(6.35),Inches(4.55),chart_data).chart
-    chart.has_legend=True; chart.legend.position=XL_LEGEND_POSITION.BOTTOM; chart.legend.include_in_layout=False
-    chart.value_axis.has_major_gridlines=True; chart.value_axis.maximum_scale=45
-    chart.category_axis.tick_labels.font.name=FONT; chart.category_axis.tick_labels.font.size=Pt(10); chart.category_axis.tick_labels.font.color.rgb=TEXT
-    chart.value_axis.tick_labels.font.name=FONT; chart.value_axis.tick_labels.font.size=Pt(9); chart.value_axis.tick_labels.font.color.rgb=MUTED
-    colors=[CYAN,PURPLE]
-    for idx,series in enumerate(chart.series):
-        series.format.fill.solid(); series.format.fill.fore_color.rgb=colors[idx]
-    add_box(slide,7.45,1.35,2.35,1.42,"$13 / 活跃日","官方企业部署观察均值",CYAN,22,12)
-    add_box(slide,10.15,1.35,2.35,1.42,"$150–250 / 月","每位开发者参考区间",PURPLE,20,12)
-    add_box(slide,7.45,3.05,5.05,1.45,"90% 用户 < $30 / 活跃日","统计参考，不是价格承诺；订阅 Estimated cost 也不是实际账单。",GREEN,20,12)
-    add_text(slide,"总成本 = 输入 + 输出 + Cache Write + Cache Read + 工具 + 数据驻留 + 并发 Agent",
-             7.55,5.05,4.85,.72,14,AMBER,True,PP_ALIGN.CENTER)
-    add_footer(slide, 9, "来源：[3] Claude Code costs · [4] Claude model pricing")
-
-
-def slide_10(prs):
-    slide = new_slide(prs); add_header(slide, 10, "选型与落地建议", "CLI Agent 与直接 API 分层使用")
-    add_box(slide,.65,1.28,5.9,2.3,"选择 Claude Code", "• 需要访问项目文件和终端\n• 需要多轮执行与验证\n• 任务可审查、可中断、可回滚\n• Git、测试、构建和工具是核心",CYAN,20,14)
-    add_box(slide,6.78,1.28,5.9,2.3,"选择直接 API", "• 高吞吐、低延迟、无状态\n• 标准 tool_use / tool_result\n• 精确缓存、thinking 和 API 参数\n• 多租户隔离与服务端扩缩容",PURPLE,20,14)
-    steps=["小范围试点","权限与 Sandbox","真实任务基线","沉淀 Skills / Hooks","预算、监控与审计"]
-    for idx,step in enumerate(steps):
-        x=.75+idx*2.5
-        shape=slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE,Inches(x),Inches(4.28),Inches(2.1),Inches(.82)); fill_shape(shape,PANEL,GREEN if idx==4 else BLUE)
-        add_text(slide,f"{idx+1}. {step}",x,4.5,2.1,.25,12,TEXT,True,PP_ALIGN.CENTER)
-        if idx<4: add_connector(slide,x+2.1,4.69,x+2.5,4.69,BLUE,1.5)
-    add_text(slide,"不要强求一种接口覆盖所有场景：复杂 Agent 工作交给 Harness，高并发标准调用交给 API。",
-             1.0,5.65,11.3,.55,17,AMBER,True,PP_ALIGN.CENTER)
-    add_text(slide,"资料：[1] How Claude Code works  [2] Security  [3] Costs  [4] Model pricing  [5] Usage limits",
-             .75,6.52,11.85,.32,9,MUTED,False,PP_ALIGN.CENTER)
-    add_footer(slide, 10, "结论：能力来自 Harness，效率来自上下文治理，安全来自明确边界")
+    slide = new_slide(prs)
+    add_header(slide, 8, "适用场景与推荐架构", "CLI Proxy 与正式 API 分层，而不是互相替代")
+    add_box(slide, 0.65, 1.25, 5.95, 2.05, "适合使用 CLI Proxy",
+            "• 个人或小团队本地开发\n• 可信内网低到中频任务\n• 文本、图片、文档和报告生成\n• 只需要最终结果的自主任务\n• API 原型与模型评估",
+            GREEN, 20, 14)
+    add_box(slide, 6.8, 1.25, 5.85, 2.05, "应使用正式 API",
+            "• 客户端工具调用和 Harness\n• 高吞吐、低延迟、可预测 SLA\n• 多租户鉴权、预算和审计\n• 精确 thinking / cache_control\n• 生产级扩缩容",
+            PURPLE, 20, 14)
+    add_text(slide, "推荐双后端", 0.75, 3.75, 2.0, 0.38, 17, CYAN, True)
+    add_box(slide, 0.75, 4.25, 2.15, 1.05, "客户端 / LiteLLM", "统一模型入口", CYAN, 16, 12)
+    diamond = slide.shapes.add_shape(MSO_SHAPE.DIAMOND, Inches(3.35), Inches(4.18), Inches(1.35), Inches(1.2)); color_shape(diamond, PANEL_ALT, BLUE)
+    add_text(slide, "任务\n路由", 3.52, 4.45, 1.0, 0.48, 13, TEXT, True, PP_ALIGN.CENTER)
+    add_box(slide, 5.25, 3.8, 3.0, 1.2, "Claude CLI Proxy", "低频 · 可信 · 最终结果", GREEN, 16, 12)
+    add_box(slide, 5.25, 5.25, 3.0, 1.2, "Anthropic API", "Tools · SLA · 高吞吐", PURPLE, 16, 12)
+    add_box(slide, 9.0, 4.45, 3.0, 1.25, "Claude Models", "统一模型能力\n不同认证与计费路径", AMBER, 16, 12)
+    add_connector(slide, 2.9, 4.78, 3.35, 4.78)
+    add_connector(slide, 4.7, 4.58, 5.25, 4.4, GREEN)
+    add_connector(slide, 4.7, 4.98, 5.25, 5.85, PURPLE)
+    add_connector(slide, 8.25, 4.4, 9.0, 4.95, GREEN)
+    add_connector(slide, 8.25, 5.85, 9.0, 5.2, PURPLE)
+    add_text(slide, "个人开发：推荐  |  内部自动化：补鉴权和限流  |  正式生产：API 优先",
+             1.1, 6.62, 11.0, 0.34, 15, AMBER, True, PP_ALIGN.CENTER)
+    add_footer(slide, 8, "结论：它是高性价比的个人代理，不是完整 Claude API 的替代品")
 
 
 def build_deck(output: Path):
-    prs=Presentation(); prs.slide_width=SLIDE_W; prs.slide_height=SLIDE_H
-    for builder in (slide_1,slide_2,slide_3,slide_4,slide_5,slide_6,slide_7,slide_8,slide_9,slide_10):
+    prs = Presentation()
+    prs.slide_width = SLIDE_W
+    prs.slide_height = SLIDE_H
+    for builder in (slide_1, slide_2, slide_3, slide_4, slide_5, slide_6, slide_7, slide_8):
         builder(prs)
-    if len(prs.slides)!=10:
-        raise RuntimeError(f"expected 10 slides, got {len(prs.slides)}")
-    output.parent.mkdir(parents=True,exist_ok=True)
+    if len(prs.slides) != 8:
+        raise RuntimeError(f"expected 8 slides, got {len(prs.slides)}")
+    output.parent.mkdir(parents=True, exist_ok=True)
     prs.save(output)
     with zipfile.ZipFile(output) as archive:
-        bad=archive.testzip()
-        if bad:
+        if bad := archive.testzip():
             raise RuntimeError(f"corrupt PPTX member: {bad}")
-        slide_xml=[name for name in archive.namelist() if name.startswith('ppt/slides/slide') and name.endswith('.xml')]
-        if len(slide_xml)!=10:
-            raise RuntimeError(f"expected 10 slide XML files, got {len(slide_xml)}")
+        slides = [n for n in archive.namelist() if n.startswith("ppt/slides/slide") and n.endswith(".xml")]
+        if len(slides) != 8:
+            raise RuntimeError(f"expected 8 slide XML files, got {len(slides)}")
     print(f"created={output}")
-    print("slides=10")
+    print("slides=8")
 
 
 def main():
-    parser=argparse.ArgumentParser()
-    parser.add_argument('--output',type=Path,default=DEFAULT_OUTPUT)
-    args=parser.parse_args()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    args = parser.parse_args()
     build_deck(args.output)
 
 
-if __name__=='__main__':
+if __name__ == "__main__":
     main()
