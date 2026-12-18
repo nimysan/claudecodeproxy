@@ -32,6 +32,32 @@ DEFAULT_MODELS = (
     "claude-opus-5-5",
 )
 
+# USD per million tokens. Cache creation is reported as one total by Claude CLI,
+# so the benchmark calculates a 5-minute lower bound and a 1-hour upper bound.
+MODEL_PRICING = {
+    "claude-haiku-5-5": {
+        "input": 0.10,
+        "output": 0.50,
+        "cache_write_5m": 0.125,
+        "cache_write_1h": 0.20,
+        "cache_read": 0.01,
+    },
+    "claude-sonnet-5-5": {
+        "input": 2.00,
+        "output": 10.00,
+        "cache_write_5m": 2.50,
+        "cache_write_1h": 4.00,
+        "cache_read": 0.10,
+    },
+    "claude-opus-5-5": {
+        "input": 4.00,
+        "output": 20.00,
+        "cache_write_5m": 5.00,
+        "cache_write_1h": 8.00,
+        "cache_read": 0.20,
+    },
+}
+
 
 @dataclass(frozen=True)
 class WorkItem:
@@ -57,6 +83,8 @@ class Result:
     output_tokens: int
     cache_creation_input_tokens: int
     cache_read_input_tokens: int
+    api_cost_min_usd: float
+    api_cost_max_usd: float
     response_chars: int
     over_char_limit: bool
     error: str
@@ -228,6 +256,27 @@ def send_request(
     latency_ms = (time.perf_counter() - start) * 1000
     text = extract_text(body)
     usage = body.get("usage") or {}
+    input_tokens = int(usage.get("input_tokens") or 0)
+    output_tokens = int(usage.get("output_tokens") or 0)
+    cache_creation_tokens = int(usage.get("cache_creation_input_tokens") or 0)
+    cache_read_tokens = int(usage.get("cache_read_input_tokens") or 0)
+    pricing = MODEL_PRICING.get(item.model)
+    if pricing:
+        api_cost_min = (
+            input_tokens * pricing["input"]
+            + output_tokens * pricing["output"]
+            + cache_creation_tokens * pricing["cache_write_5m"]
+            + cache_read_tokens * pricing["cache_read"]
+        ) / 1_000_000
+        api_cost_max = (
+            input_tokens * pricing["input"]
+            + output_tokens * pricing["output"]
+            + cache_creation_tokens * pricing["cache_write_1h"]
+            + cache_read_tokens * pricing["cache_read"]
+        ) / 1_000_000
+    else:
+        api_cost_min = 0.0
+        api_cost_max = 0.0
     over_limit = len(text) > max_response_chars
     if over_limit and not error:
         error = f"response exceeded {max_response_chars} characters"
@@ -243,10 +292,12 @@ def send_request(
         requested_model=item.model,
         response_model=str(body.get("model", "")),
         stop_reason=str(body.get("stop_reason", "")),
-        input_tokens=int(usage.get("input_tokens") or 0),
-        output_tokens=int(usage.get("output_tokens") or 0),
-        cache_creation_input_tokens=int(usage.get("cache_creation_input_tokens") or 0),
-        cache_read_input_tokens=int(usage.get("cache_read_input_tokens") or 0),
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        cache_creation_input_tokens=cache_creation_tokens,
+        cache_read_input_tokens=cache_read_tokens,
+        api_cost_min_usd=round(api_cost_min, 8),
+        api_cost_max_usd=round(api_cost_max, 8),
         response_chars=len(text),
         over_char_limit=over_limit,
         error=error,
@@ -297,6 +348,10 @@ def summarize_group(results: list[Result], wall_seconds: float) -> dict[str, Any
             else 0.0,
             "cache_creation_total": sum(result.cache_creation_input_tokens for result in results),
             "cache_read_total": sum(result.cache_read_input_tokens for result in results),
+        },
+        "api_equivalent_cost_usd": {
+            "min_5m_cache": round(sum(result.api_cost_min_usd for result in results), 6),
+            "max_1h_cache": round(sum(result.api_cost_max_usd for result in results), 6),
         },
         "response_chars": {
             "mean": round(statistics.fmean(result.response_chars for result in results), 3)
@@ -369,20 +424,23 @@ def write_markdown(path: Path, summary: dict[str, Any]) -> None:
         f"- 并发：{summary['concurrency']}",
         f"- 每个模型/任务组合请求数：{summary['iterations_per_model_case']}",
         f"- 总耗时：{summary['wall_seconds']} 秒",
+        f"- API 等价费用：${summary['overall']['api_equivalent_cost_usd']['min_5m_cache']:.4f}–${summary['overall']['api_equivalent_cost_usd']['max_1h_cache']:.4f}",
         "",
-        "| 模型 | 类型 | 请求 | 成功率 | 平均延迟(ms) | P50 | P95 | P99 | 输入 Token | 输出 Token | 缓存写入 | 缓存读取 | 平均字符数 |",
-        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| 模型 | 类型 | 请求 | 成功率 | 平均延迟(ms) | P50 | P95 | P99 | 输入 Token | 输出 Token | 缓存写入 | 缓存读取 | API 等价费用 | 平均字符数 |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for key, data in summary["by_model_case"].items():
         model, case = key.split("::", 1)
         latency = data["latency_ms"]
         tokens = data["tokens"]
+        costs = data["api_equivalent_cost_usd"]
         chars = data["response_chars"]
         lines.append(
             f"| {model} | {case} | {data['requests']} | {data['success_rate']:.2%} | "
             f"{latency['mean']:.1f} | {latency['p50']:.1f} | {latency['p95']:.1f} | "
             f"{latency['p99']:.1f} | {tokens['input_total']} | {tokens['output_total']} | "
-            f"{tokens['cache_creation_total']} | {tokens['cache_read_total']} | {chars['mean']:.1f} |"
+            f"{tokens['cache_creation_total']} | {tokens['cache_read_total']} | "
+            f"${costs['min_5m_cache']:.4f}–${costs['max_1h_cache']:.4f} | {chars['mean']:.1f} |"
         )
     lines.extend(["", "## 错误", ""])
     errors_found = False
