@@ -160,9 +160,9 @@ def slide_1(prs):
     add_footer(slide, 1, "项目：nimysan/claudecodeproxy")
 
 
-def slide_2(prs):
+def slide_architecture(prs):
     slide = new_slide(prs)
-    add_header(slide, 2, "工作架构与请求链路", "HTTP 请求被转换为每请求一个 Claude CLI 进程")
+    add_header(slide, 8, "系统架构", "HTTP 请求被转换为每请求一个 Claude CLI 进程")
     add_box(slide, 0.55, 2.05, 1.75, 1.25, "客户端", "Anthropic SDK\nLiteLLM\n本地程序", CYAN, 17, 12)
     add_box(slide, 2.75, 1.72, 2.15, 1.9, "claudecodeproxy", "路由与校验\n消息转换\nSSE / 错误解析", BLUE, 18, 12)
     add_box(slide, 5.35, 1.72, 2.15, 1.9, "Claude CLI", "claude -p\n模型 / effort\n工具白名单", PURPLE, 18, 12)
@@ -178,12 +178,12 @@ def slide_2(prs):
             "所有客户端共用宿主机 Claude 账号的五小时和每周额度。", RED, 16, 12)
     add_text(slide, "默认无客户端 Key，仅监听 127.0.0.1；公开部署必须补鉴权、TLS、限流和隔离。",
              1.0, 6.1, 11.3, 0.42, 15, RED, True, PP_ALIGN.CENTER)
-    add_footer(slide, 2, "实测接口：/v1/messages · /v1/models · /health")
+    add_footer(slide, 8, "实测接口：/v1/messages · /v1/models · /health")
 
 
-def slide_3(prs):
+def slide_capabilities(prs):
     slide = new_slide(prs)
-    add_header(slide, 3, "已验证能力矩阵", "区分真正兼容、文件桥接和明确不支持")
+    add_header(slide, 7, "能力验证", "实测通过、部分支持和明确不支持")
     rows = [
         ("文本 / SSE", "通过", "三种 5.5 模型与完整流式事件"),
         ("图片 / 文档", "通过", "图片识别与文档 Token 读取成功"),
@@ -205,12 +205,12 @@ def slide_3(prs):
         color = GREEN if status == "通过" else (AMBER if status == "部分" else RED)
         for run in table.cell(row_idx, 1).text_frame.paragraphs[0].runs:
             run.font.color.rgb = color; run.font.bold = True
-    add_footer(slide, 3, "模型 ID 可配置，不代表当前订阅账号拥有每个受限模型的访问权")
+    add_footer(slide, 7, "模型 ID 可配置，不代表当前订阅账号拥有每个受限模型的访问权")
 
 
-def slide_4(prs):
+def slide_performance(prs):
     slide = new_slide(prs)
-    add_header(slide, 4, "性能与压力测试", "额度充足时并发稳定；真正上限来自订阅窗口")
+    add_header(slide, 6, "性能与容量", "实测延迟和订阅额度边界")
     data = CategoryChartData()
     data.categories = ["简单", "中等", "复杂", "多模态"]
     data.add_series("Haiku 5.5", (4.2, 12.7, 31.6, 6.3))
@@ -227,10 +227,10 @@ def slide_4(prs):
     add_box(slide, 8.25, 1.35, 4.25, 1.4, "额度充足时", "并发 10 连续 260 次请求：260/260 成功。", GREEN, 18, 13)
     add_box(slide, 8.25, 3.0, 4.25, 1.65, "额度耗尽时", "持续 56 次后，Haiku / Sonnet / Opus 同时返回上游 429。", RED, 18, 13)
     add_box(slide, 8.25, 4.9, 4.25, 1.3, "结论", "并发不是主要故障点；订阅额度决定容量，无法承诺固定 RPM / TPM。", AMBER, 18, 13)
-    add_footer(slide, 4, "真实错误：You've hit your 5-hour limit · API status 429")
+    add_footer(slide, 6, "真实错误：You've hit your 5-hour limit · API status 429")
 
 
-def slide_5(prs):
+def slide_cost(prs):
     slide = new_slide(prs)
     add_header(slide, 5, "成本与额度经济性", "API 等价价值可测，但订阅不是固定 Token 包")
     data = CategoryChartData()
@@ -248,28 +248,31 @@ def slide_5(prs):
     add_footer(slide, 5, "官方价格：Haiku $0.1/$0.5 · Sonnet $2/$10 · Opus $4/$20（输入/输出 MTok）")
 
 
-def slide_6(prs):
+def slide_use_cases(prs):
     slide = new_slide(prs)
-    add_header(slide, 6, "优势", "可信本地环境中的实际收益")
+    add_header(slide, 2, "适用场景", "调用方可信、任务容忍秒级延迟、允许额度重置期间不可用")
     cards = [
-        ("复用订阅身份", "本地程序无需持有真实 Anthropic API Key。", CYAN),
-        ("接入简单", "Anthropic 风格 Messages、SSE、Models。", BLUE),
-        ("模型可配置", "JSON 注册表动态增删模型 ID。", PURPLE),
-        ("多模态桥接", "图片与文档已完成真实验证。", GREEN),
-        ("CLI 自主执行", "可信任务可用文件、Shell、Web、MCP。", AMBER),
-        ("成本可观测", "延迟、输入、输出、缓存和错误均可记录。", CYAN),
-        ("部署轻量", "Go 单体服务，仅依赖 Claude CLI。", BLUE),
-        ("LiteLLM 可路由", "可作为个人低成本后端或备用部署。", GREEN),
+        ("本地开发脚本", "高", "直接调用本机代理", GREEN),
+        ("个人模型调用", "高", "Anthropic SDK / curl", GREEN),
+        ("LiteLLM 备用后端", "中高", "低成本、非唯一生产后端", CYAN),
+        ("文档与报告生成", "高", "CLI 完成任务并返回文件", GREEN),
+        ("图片与文档问答", "高", "base64 内容块", CYAN),
+        ("可信内部自动化", "中", "补鉴权、限流和工具白名单", AMBER),
     ]
-    for idx, (title, body, color) in enumerate(cards):
+    for idx, (title, rating, body, color) in enumerate(cards):
         col, row = idx % 2, idx // 2
-        add_box(slide, 0.65 + col * 6.15, 1.32 + row * 1.35, 5.75, 1.08, title, body, color, 16, 12)
-    add_footer(slide, 6, "主要收益：复用订阅身份、降低本地接入成本、保留 Claude CLI 自主执行能力")
+        x, y = 0.65 + col * 6.15, 1.35 + row * 1.68
+        add_box(slide, x, y, 5.75, 1.35, title, body, color, 17, 12)
+        add_text(slide, rating, x + 4.72, y + 0.13, 0.72, 0.28, 13, color, True, PP_ALIGN.CENTER)
+    add_box(slide, 1.05, 6.15, 11.15, 0.62, "共通前提",
+            "个人或小团队 · 本机或可信网络 · 只要求最终结果 · 不依赖标准客户端工具循环",
+            BLUE, 14, 11)
+    add_footer(slide, 2, "优先用于低到中频、可容忍额度窗口的任务")
 
 
-def slide_7(prs):
+def slide_constraints(prs):
     slide = new_slide(prs)
-    add_header(slide, 7, "劣势与不适用场景", "不要把个人订阅代理误当成生产级模型服务")
+    add_header(slide, 3, "限制与风险", "决定哪些场景不能使用 CLI Proxy")
     add_box(slide, 0.65, 1.32, 5.95, 4.95, "主要劣势",
             "• 每请求启动 CLI，基础延迟约 2–3 秒以上\n"
             "• 五小时/每周额度动态且不可预测\n"
@@ -290,12 +293,12 @@ def slide_7(prs):
             "• 大规模并发批处理\n"
             "• 依赖原生 tool_use / tool_result 的 Agent",
             AMBER, 20, 15)
-    add_footer(slide, 7, "核心风险：权限边界不够强，容量边界不可预测，API 语义不完整")
+    add_footer(slide, 3, "核心风险：权限边界不够强，容量边界不可预测，API 语义不完整")
 
 
-def slide_8(prs):
+def slide_deployment(prs):
     slide = new_slide(prs)
-    add_header(slide, 8, "部署依赖与设备限制", "Claude Code CLI 对运行主机有明确要求")
+    add_header(slide, 9, "部署依赖与设备限制", "Claude Code CLI 对运行主机有明确要求")
     add_box(slide, 0.65, 1.28, 5.75, 2.6, "官方运行要求",
             "• macOS 13+；Windows 10 1809+ / Server 2019+\n"
             "• Ubuntu 20.04+、Debian 10+、Alpine 3.19+\n"
@@ -324,12 +327,12 @@ def slide_8(prs):
     add_box(slide, 5.0, 5.92, 4.15, 0.88, "受支持的代理主机", "Claude CLI + claudecodeproxy", CYAN, 15, 11)
     add_connector(slide, 9.15, 6.36, 10.15, 6.36, GREEN)
     add_text(slide, "Anthropic", 10.25, 6.2, 1.6, 0.32, 13, GREEN, True, PP_ALIGN.CENTER)
-    add_footer(slide, 8, "来源：Claude Code Setup · CPU 架构只是条件之一，操作系统和运行环境同样重要")
+    add_footer(slide, 9, "来源：Claude Code Setup · CPU 架构只是条件之一，操作系统和运行环境同样重要")
 
 
-def slide_9(prs):
+def slide_recommendation(prs):
     slide = new_slide(prs)
-    add_header(slide, 9, "适用场景与推荐架构", "CLI Proxy 与正式 API 分层，而不是互相替代")
+    add_header(slide, 4, "选型与推荐架构", "先确定任务边界，再选择 CLI Proxy 或正式 API")
     add_box(slide, 0.65, 1.25, 5.95, 2.05, "适合使用 CLI Proxy",
             "• 个人或小团队本地开发\n• 可信内网低到中频任务\n• 文本、图片、文档和报告生成\n• 只需要最终结果的自主任务\n• API 原型与模型评估",
             GREEN, 20, 14)
@@ -350,14 +353,24 @@ def slide_9(prs):
     add_connector(slide, 8.25, 5.85, 9.0, 5.2, PURPLE)
     add_text(slide, "个人开发：推荐  |  内部自动化：补鉴权和限流  |  正式生产：API 优先",
              1.1, 6.62, 11.0, 0.34, 15, AMBER, True, PP_ALIGN.CENTER)
-    add_footer(slide, 9, "结论：它是高性价比的个人代理，不是完整 Claude API 的替代品")
+    add_footer(slide, 4, "结论：CLI Proxy 用于低频可信任务，标准 API 用于工具、SLA 和高吞吐")
 
 
 def build_deck(output: Path):
     prs = Presentation()
     prs.slide_width = SLIDE_W
     prs.slide_height = SLIDE_H
-    for builder in (slide_1, slide_2, slide_3, slide_4, slide_5, slide_6, slide_7, slide_8, slide_9):
+    for builder in (
+        slide_1,
+        slide_use_cases,
+        slide_constraints,
+        slide_recommendation,
+        slide_cost,
+        slide_performance,
+        slide_capabilities,
+        slide_architecture,
+        slide_deployment,
+    ):
         builder(prs)
     if len(prs.slides) != 9:
         raise RuntimeError(f"expected 9 slides, got {len(prs.slides)}")

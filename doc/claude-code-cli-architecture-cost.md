@@ -26,7 +26,149 @@ claudecodeproxy 已验证普通文本、流式、图片和文档请求，可以�
 - 标准工具调用、高吞吐、多租户和生产 SLA：使用正式 Anthropic API；
 - LiteLLM 可在两种后端之间做路由。
 
-## 第 2 页：系统架构
+## 第 2 页：适用场景
+
+| 场景 | 适配度 | 使用方式 |
+|---|---:|---|
+| 本地开发脚本 | 高 | 直接调用 `127.0.0.1:3456` |
+| 个人模型调用 | 高 | Anthropic SDK 或 curl |
+| LiteLLM 低成本后端 | 中高 | 作为非生产或备用 Deployment |
+| 文档、报告生成 | 高 | 由 Claude CLI 完成并返回文件结果 |
+| 图片和文档问答 | 高 | 使用 base64 内容块 |
+| 可信内部自动化 | 中 | 增加下游 Key、限流和工具白名单 |
+| 模型能力评估 | 高 | 统一模型 ID 和压力测试脚本 |
+| Claude Code 自主任务 | 中高 | 服务端工具执行，客户端只取最终结果 |
+
+使用前提：调用方可信、任务容忍秒级延迟、允许额度重置期间不可用。
+
+## 第 3 页：限制与控制措施
+
+| 限制 | 影响 | 控制措施 |
+|---|---|---|
+| 无客户端鉴权 | 本机进程可直接消耗额度 | LiteLLM Key 或反向代理鉴权 |
+| `--dangerously-skip-permissions` | 未受信任提示可能触发文件或命令操作 | 工具白名单、Sandbox、隔离目录 |
+| 每请求启动 CLI | 基础延迟和进程开销 | 控制并发，避免实时高频场景 |
+| 五小时/每周额度 | 服务会周期性返回 429 | 捕获重置时间，设置备用 API 后端 |
+| 消息被压成提示词 | 非完整多轮 API 语义 | 限制为文本和最终结果任务 |
+| 不支持客户端 tools | Harness 工具循环无法执行 | 工具任务改走 Anthropic API |
+| max_tokens 不能硬限制 | 输出长度不可精确保证 | 提示词约束、代理侧超时和预算 |
+| 缓存不可显式控制 | 无法复刻 cache_control 语义 | 只记录 CLI 实际缓存用量 |
+
+不建议使用：公网多租户、强 SLA、高吞吐实时接口、标准 function calling、强合规或精确成本控制场景。
+
+## 第 4 页：选型建议
+
+### 双后端结构
+
+```mermaid
+flowchart LR
+    Client["客户端 / LiteLLM"] --> Route{任务类型}
+    Route -->|"低频、可信、最终结果"| CLIProxy["Claude CLI Proxy\n订阅额度"]
+    Route -->|"tools、SLA、高吞吐"| API["Anthropic API\n按 Token 计费"]
+    CLIProxy --> Models["Claude Models"]
+    API --> Models
+```
+
+### 采用建议
+
+| 使用环境 | 建议 |
+|---|---|
+| 个人开发 | 使用 CLI Proxy |
+| 内部可信自动化 | CLI Proxy + 鉴权 + 限流 + 工具白名单 |
+| LiteLLM | CLI Proxy 作为低成本或备用后端 |
+| 客户端工具 Agent | 使用 Anthropic API |
+| 正式生产服务 | 使用 API Key、预算、监控、重试和 SLA 设计 |
+
+### 最终判断
+
+claudecodeproxy 的价值是把 Claude Code 订阅能力接入本地程序，而不是替代完整 Claude API。将它限定在可信、低到中频、只需要最终结果的任务中，收益和风险最容易控制。
+
+## 资料来源
+
+- [Claude Code 工作机制](https://code.claude.com/docs/en/how-claude-code-works)
+- [Claude Code 安全说明](https://code.claude.com/docs/en/security)
+- [Claude Code 成本管理](https://code.claude.com/docs/en/costs)
+- [Anthropic 模型价格](https://platform.claude.com/docs/en/about-claude/pricing)
+- [Claude 使用额度](https://support.claude.com/en/articles/11647753-how-do-usage-and-length-limits-work)
+- 项目压力测试记录：`doc/load-test-results/`（本地生成，不纳入 Git）
+
+本文对官方资料进行了概括和转述。Content was rephrased for compliance with licensing restrictions.
+## 第 5 页：成本与额度
+
+### 已记录用量
+
+| 模型 | 成功请求 | 输出 Token | API 等价费用下限 |
+|---|---:|---:|---:|
+| Haiku 5.5 | 89 | 168,508 | $0.084 |
+| Sonnet 5.5 | 86 | 100,961 | $1.010 |
+| Opus 5.5 | 85 | 140,296 | $2.807 |
+| **合计** | **260** | **409,765** | **至少 $3.90** |
+
+早期统计没有暴露缓存字段，因此 $3.90 是下限。后续单次请求观测：
+
+```text
+普通输入：2 tokens
+缓存创建：约 6,600 tokens
+缓存读取：约 3,400 tokens
+```
+
+### 价格参考（每百万 Token）
+
+| 模型 | 输入 | 输出 | Cache Read |
+|---|---:|---:|---:|
+| Haiku 5.5 | $0.10 | $0.50 | $0.01 |
+| Sonnet 5.5 | $2 | $10 | $0.10 |
+| Opus 5.5 | $4 | $20 | $0.20 |
+
+### 注意
+
+- 订阅额度不是固定美元或 Token 包；
+- 五小时额度与每周额度同时存在；
+- Claude 网页、Desktop、Claude Code 和本代理共享额度；
+- 使用量取决于模型、输出、上下文和缓存。
+
+## 第 6 页：性能与容量
+
+### 成功请求平均延迟
+
+| 任务 | Haiku 5.5 | Sonnet 5.5 | Opus 5.5 |
+|---|---:|---:|---:|
+| 简单 | 4.2 秒 | 3.3 秒 | 3.1 秒 |
+| 中等 | 12.7 秒 | 8.3 秒 | 11.9 秒 |
+| 复杂 | 31.6 秒 | 44.7 秒 | 45.5 秒 |
+| 图片 | 6.3 秒 | 7.3 秒 | 11.3 秒 |
+
+### 压力测试
+
+| 测试 | 结果 |
+|---|---|
+| 额度充足，并发 10 | 260/260 成功 |
+| 持续加载 | 再成功 56 次后触发 429 |
+| 失败范围 | Haiku、Sonnet、Opus 同时失败 |
+| 上游原因 | 五小时会话额度耗尽 |
+
+结论：并发 10 在额度充足时可工作；可用容量主要受订阅额度限制，不能据此承诺固定 RPM 或 TPM。
+
+## 第 7 页：能力验证
+
+| 能力 | 状态 | 验证结果 |
+|---|---:|---|
+| 普通文本 | 通过 | Haiku、Sonnet、Opus 5.5 返回正确结果 |
+| SSE 流式 | 通过 | message/content/delta/stop 事件完整 |
+| 图片 | 通过 | 测试图片识别正确 |
+| 文档 | 通过 | 正确读取附件中的指定内容 |
+| 音频 | 部分 | 文件可传入；转写依赖宿主机工具 |
+| 模型目录 | 通过 | JSON 配置，可运行时覆盖 |
+| `output_config.effort` | 通过 | 映射到 CLI `--effort` |
+| 缓存统计 | 通过 | 返回 cache create/read Token |
+| 服务端工具和 MCP | 通过 | 启动参数固定配置 |
+| 客户端 `tools` | 不支持 | Strands 工具 Agent 返回 400 |
+| 原生 thinking | 不支持 | CLI 不返回完整 API thinking blocks |
+| 显式 cache_control | 不支持 | CLI 自行管理缓存 |
+
+说明：模型目录表示代理接受该 ID，不代表当前账号拥有受限模型的访问权限。
+
+## 第 8 页：系统架构
 
 ```mermaid
 flowchart LR
@@ -62,112 +204,7 @@ flowchart LR
 - 工具权限由服务启动配置控制；
 - 默认监听 `127.0.0.1`。
 
-## 第 3 页：能力验证
-
-| 能力 | 状态 | 验证结果 |
-|---|---:|---|
-| 普通文本 | 通过 | Haiku、Sonnet、Opus 5.5 返回正确结果 |
-| SSE 流式 | 通过 | message/content/delta/stop 事件完整 |
-| 图片 | 通过 | 测试图片识别正确 |
-| 文档 | 通过 | 正确读取附件中的指定内容 |
-| 音频 | 部分 | 文件可传入；转写依赖宿主机工具 |
-| 模型目录 | 通过 | JSON 配置，可运行时覆盖 |
-| `output_config.effort` | 通过 | 映射到 CLI `--effort` |
-| 缓存统计 | 通过 | 返回 cache create/read Token |
-| 服务端工具和 MCP | 通过 | 启动参数固定配置 |
-| 客户端 `tools` | 不支持 | Strands 工具 Agent 返回 400 |
-| 原生 thinking | 不支持 | CLI 不返回完整 API thinking blocks |
-| 显式 cache_control | 不支持 | CLI 自行管理缓存 |
-
-说明：模型目录表示代理接受该 ID，不代表当前账号拥有受限模型的访问权限。
-
-## 第 4 页：性能与容量
-
-### 成功请求平均延迟
-
-| 任务 | Haiku 5.5 | Sonnet 5.5 | Opus 5.5 |
-|---|---:|---:|---:|
-| 简单 | 4.2 秒 | 3.3 秒 | 3.1 秒 |
-| 中等 | 12.7 秒 | 8.3 秒 | 11.9 秒 |
-| 复杂 | 31.6 秒 | 44.7 秒 | 45.5 秒 |
-| 图片 | 6.3 秒 | 7.3 秒 | 11.3 秒 |
-
-### 压力测试
-
-| 测试 | 结果 |
-|---|---|
-| 额度充足，并发 10 | 260/260 成功 |
-| 持续加载 | 再成功 56 次后触发 429 |
-| 失败范围 | Haiku、Sonnet、Opus 同时失败 |
-| 上游原因 | 五小时会话额度耗尽 |
-
-结论：并发 10 在额度充足时可工作；可用容量主要受订阅额度限制，不能据此承诺固定 RPM 或 TPM。
-
-## 第 5 页：成本与额度
-
-### 已记录用量
-
-| 模型 | 成功请求 | 输出 Token | API 等价费用下限 |
-|---|---:|---:|---:|
-| Haiku 5.5 | 89 | 168,508 | $0.084 |
-| Sonnet 5.5 | 86 | 100,961 | $1.010 |
-| Opus 5.5 | 85 | 140,296 | $2.807 |
-| **合计** | **260** | **409,765** | **至少 $3.90** |
-
-早期统计没有暴露缓存字段，因此 $3.90 是下限。后续单次请求观测：
-
-```text
-普通输入：2 tokens
-缓存创建：约 6,600 tokens
-缓存读取：约 3,400 tokens
-```
-
-### 价格参考（每百万 Token）
-
-| 模型 | 输入 | 输出 | Cache Read |
-|---|---:|---:|---:|
-| Haiku 5.5 | $0.10 | $0.50 | $0.01 |
-| Sonnet 5.5 | $2 | $10 | $0.10 |
-| Opus 5.5 | $4 | $20 | $0.20 |
-
-### 注意
-
-- 订阅额度不是固定美元或 Token 包；
-- 五小时额度与每周额度同时存在；
-- Claude 网页、Desktop、Claude Code 和本代理共享额度；
-- 使用量取决于模型、输出、上下文和缓存。
-
-## 第 6 页：适用场景
-
-| 场景 | 适配度 | 使用方式 |
-|---|---:|---|
-| 本地开发脚本 | 高 | 直接调用 `127.0.0.1:3456` |
-| 个人模型调用 | 高 | Anthropic SDK 或 curl |
-| LiteLLM 低成本后端 | 中高 | 作为非生产或备用 Deployment |
-| 文档、报告生成 | 高 | 由 Claude CLI 完成并返回文件结果 |
-| 图片和文档问答 | 高 | 使用 base64 内容块 |
-| 可信内部自动化 | 中 | 增加下游 Key、限流和工具白名单 |
-| 模型能力评估 | 高 | 统一模型 ID 和压力测试脚本 |
-| Claude Code 自主任务 | 中高 | 服务端工具执行，客户端只取最终结果 |
-
-使用前提：调用方可信、任务容忍秒级延迟、允许额度重置期间不可用。
-
-## 第 7 页：限制与控制措施
-
-| 限制 | 影响 | 控制措施 |
-|---|---|---|
-| 无客户端鉴权 | 本机进程可直接消耗额度 | LiteLLM Key 或反向代理鉴权 |
-| `--dangerously-skip-permissions` | 未受信任提示可能触发文件或命令操作 | 工具白名单、Sandbox、隔离目录 |
-| 每请求启动 CLI | 基础延迟和进程开销 | 控制并发，避免实时高频场景 |
-| 五小时/每周额度 | 服务会周期性返回 429 | 捕获重置时间，设置备用 API 后端 |
-| 消息被压成提示词 | 非完整多轮 API 语义 | 限制为文本和最终结果任务 |
-| 不支持客户端 tools | Harness 工具循环无法执行 | 工具任务改走 Anthropic API |
-| max_tokens 不能硬限制 | 输出长度不可精确保证 | 提示词约束、代理侧超时和预算 |
-| 缓存不可显式控制 | 无法复刻 cache_control 语义 | 只记录 CLI 实际缓存用量 |
-
-不建议使用：公网多租户、强 SLA、高吞吐实时接口、标准 function calling、强合规或精确成本控制场景。
-
-## 第 8 页：部署依赖与设备限制
+## 第 9 页：部署依赖与设备限制
 
 ### Claude Code 官方运行要求
 
@@ -210,41 +247,3 @@ flowchart LR
 ```
 
 官方要求：[Claude Code setup](https://code.claude.com/docs/en/setup)
-
-## 第 9 页：选型建议
-
-### 双后端结构
-
-```mermaid
-flowchart LR
-    Client["客户端 / LiteLLM"] --> Route{任务类型}
-    Route -->|"低频、可信、最终结果"| CLIProxy["Claude CLI Proxy\n订阅额度"]
-    Route -->|"tools、SLA、高吞吐"| API["Anthropic API\n按 Token 计费"]
-    CLIProxy --> Models["Claude Models"]
-    API --> Models
-```
-
-### 采用建议
-
-| 使用环境 | 建议 |
-|---|---|
-| 个人开发 | 使用 CLI Proxy |
-| 内部可信自动化 | CLI Proxy + 鉴权 + 限流 + 工具白名单 |
-| LiteLLM | CLI Proxy 作为低成本或备用后端 |
-| 客户端工具 Agent | 使用 Anthropic API |
-| 正式生产服务 | 使用 API Key、预算、监控、重试和 SLA 设计 |
-
-### 最终判断
-
-claudecodeproxy 的价值是把 Claude Code 订阅能力接入本地程序，而不是替代完整 Claude API。将它限定在可信、低到中频、只需要最终结果的任务中，收益和风险最容易控制。
-
-## 资料来源
-
-- [Claude Code 工作机制](https://code.claude.com/docs/en/how-claude-code-works)
-- [Claude Code 安全说明](https://code.claude.com/docs/en/security)
-- [Claude Code 成本管理](https://code.claude.com/docs/en/costs)
-- [Anthropic 模型价格](https://platform.claude.com/docs/en/about-claude/pricing)
-- [Claude 使用额度](https://support.claude.com/en/articles/11647753-how-do-usage-and-length-limits-work)
-- 项目压力测试记录：`doc/load-test-results/`（本地生成，不纳入 Git）
-
-本文对官方资料进行了概括和转述。Content was rephrased for compliance with licensing restrictions.
