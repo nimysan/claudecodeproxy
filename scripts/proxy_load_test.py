@@ -55,6 +55,8 @@ class Result:
     stop_reason: str
     input_tokens: int
     output_tokens: int
+    cache_creation_input_tokens: int
+    cache_read_input_tokens: int
     response_chars: int
     over_char_limit: bool
     error: str
@@ -243,6 +245,8 @@ def send_request(
         stop_reason=str(body.get("stop_reason", "")),
         input_tokens=int(usage.get("input_tokens") or 0),
         output_tokens=int(usage.get("output_tokens") or 0),
+        cache_creation_input_tokens=int(usage.get("cache_creation_input_tokens") or 0),
+        cache_read_input_tokens=int(usage.get("cache_read_input_tokens") or 0),
         response_chars=len(text),
         over_char_limit=over_limit,
         error=error,
@@ -291,6 +295,8 @@ def summarize_group(results: list[Result], wall_seconds: float) -> dict[str, Any
             "output_mean": round(statistics.fmean(result.output_tokens for result in results), 3)
             if results
             else 0.0,
+            "cache_creation_total": sum(result.cache_creation_input_tokens for result in results),
+            "cache_read_total": sum(result.cache_read_input_tokens for result in results),
         },
         "response_chars": {
             "mean": round(statistics.fmean(result.response_chars for result in results), 3)
@@ -364,8 +370,8 @@ def write_markdown(path: Path, summary: dict[str, Any]) -> None:
         f"- 每个模型/任务组合请求数：{summary['iterations_per_model_case']}",
         f"- 总耗时：{summary['wall_seconds']} 秒",
         "",
-        "| 模型 | 类型 | 请求 | 成功率 | 平均延迟(ms) | P50 | P95 | P99 | 输入 Token | 输出 Token | 平均字符数 |",
-        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| 模型 | 类型 | 请求 | 成功率 | 平均延迟(ms) | P50 | P95 | P99 | 输入 Token | 输出 Token | 缓存写入 | 缓存读取 | 平均字符数 |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for key, data in summary["by_model_case"].items():
         model, case = key.split("::", 1)
@@ -376,7 +382,7 @@ def write_markdown(path: Path, summary: dict[str, Any]) -> None:
             f"| {model} | {case} | {data['requests']} | {data['success_rate']:.2%} | "
             f"{latency['mean']:.1f} | {latency['p50']:.1f} | {latency['p95']:.1f} | "
             f"{latency['p99']:.1f} | {tokens['input_total']} | {tokens['output_total']} | "
-            f"{chars['mean']:.1f} |"
+            f"{tokens['cache_creation_total']} | {tokens['cache_read_total']} | {chars['mean']:.1f} |"
         )
     lines.extend(["", "## 错误", ""])
     errors_found = False

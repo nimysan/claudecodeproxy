@@ -18,17 +18,53 @@ type Runner interface {
 	RunStreaming(ctx context.Context, model string, prompt string, tempDir string) (io.ReadCloser, WaitFunc, error)
 }
 
+// RunOptions are request-scoped CLI controls supported by this proxy.
+type RunOptions struct {
+	Effort string
+}
+
+// OptionsRunner extends Runner with request-scoped controls.
+type OptionsRunner interface {
+	Runner
+	RunWithOptions(ctx context.Context, model string, prompt string, tempDir string, options RunOptions) (*types.CLIResult, error)
+	RunStreamingWithOptions(ctx context.Context, model string, prompt string, tempDir string, options RunOptions) (io.ReadCloser, WaitFunc, error)
+}
+
+// RunnerConfig contains server-controlled Claude CLI capabilities. These values
+// are never accepted from an HTTP request.
+type RunnerConfig struct {
+	MaxConcurrent   int
+	ToolsConfigured bool
+	Tools           []string
+	MCPConfigs      []string
+	StrictMCPConfig bool
+}
+
 // WaitFunc waits for the CLI process to finish.
 type WaitFunc func() error
 
 // CLIRunner invokes the real Claude CLI with concurrency limiting.
 type CLIRunner struct {
-	sem chan struct{}
+	sem    chan struct{}
+	config RunnerConfig
 }
 
 // NewCLIRunner creates a CLIRunner that allows at most maxConcurrent CLI processes.
 func NewCLIRunner(maxConcurrent int) *CLIRunner {
-	return &CLIRunner{sem: make(chan struct{}, maxConcurrent)}
+	return NewCLIRunnerWithConfig(RunnerConfig{MaxConcurrent: maxConcurrent})
+}
+
+// NewCLIRunnerWithConfig creates a CLIRunner with server-controlled capabilities.
+func NewCLIRunnerWithConfig(config RunnerConfig) *CLIRunner {
+	if config.MaxConcurrent < 1 {
+		config.MaxConcurrent = 1
+	}
+	config.Tools = append([]string(nil), config.Tools...)
+	config.MCPConfigs = append([]string(nil), config.MCPConfigs...)
+	return &CLIRunner{
+		sem:    make(chan struct{}, config.MaxConcurrent),
+		config: config,
+	}
 }
 
 func (c *CLIRunner) acquire(ctx context.Context) error {
@@ -45,12 +81,16 @@ func (c *CLIRunner) release() {
 }
 
 func (c *CLIRunner) Run(ctx context.Context, model string, prompt string, tempDir string) (*types.CLIResult, error) {
+	return c.RunWithOptions(ctx, model, prompt, tempDir, RunOptions{})
+}
+
+func (c *CLIRunner) RunWithOptions(ctx context.Context, model string, prompt string, tempDir string, options RunOptions) (*types.CLIResult, error) {
 	if err := c.acquire(ctx); err != nil {
 		return nil, err
 	}
 	defer c.release()
 
-	cmd := buildCommand(ctx, model, "json", false, tempDir)
+	cmd := c.buildCommand(ctx, model, "json", false, tempDir, options)
 	cmd.Stdin = strings.NewReader(prompt)
 
 	var stdout, stderr bytes.Buffer
@@ -117,11 +157,15 @@ func quoteCLIErrorDetail(value string) string {
 }
 
 func (c *CLIRunner) RunStreaming(ctx context.Context, model string, prompt string, tempDir string) (io.ReadCloser, WaitFunc, error) {
+	return c.RunStreamingWithOptions(ctx, model, prompt, tempDir, RunOptions{})
+}
+
+func (c *CLIRunner) RunStreamingWithOptions(ctx context.Context, model string, prompt string, tempDir string, options RunOptions) (io.ReadCloser, WaitFunc, error) {
 	if err := c.acquire(ctx); err != nil {
 		return nil, nil, err
 	}
 
-	cmd := buildCommand(ctx, model, "stream-json", true, tempDir)
+	cmd := c.buildCommand(ctx, model, "stream-json", true, tempDir, options)
 	cmd.Stdin = strings.NewReader(prompt)
 
 	stdout, err := cmd.StdoutPipe()
@@ -144,12 +188,25 @@ func (c *CLIRunner) RunStreaming(ctx context.Context, model string, prompt strin
 	return stdout, wait, nil
 }
 
-func buildCommand(ctx context.Context, model string, outputFormat string, streaming bool, tempDir string) *exec.Cmd {
+func (c *CLIRunner) buildCommand(ctx context.Context, model string, outputFormat string, streaming bool, tempDir string, options RunOptions) *exec.Cmd {
 	args := []string{
 		"-p",
 		"--output-format", outputFormat,
 		"--model", model,
 		"--dangerously-skip-permissions",
+	}
+	if options.Effort != "" {
+		args = append(args, "--effort", options.Effort)
+	}
+	if c.config.ToolsConfigured {
+		args = append(args, "--tools", strings.Join(c.config.Tools, ","))
+	}
+	if len(c.config.MCPConfigs) > 0 {
+		args = append(args, "--mcp-config")
+		args = append(args, c.config.MCPConfigs...)
+	}
+	if c.config.StrictMCPConfig {
+		args = append(args, "--strict-mcp-config")
 	}
 	if streaming {
 		args = append(args, "--verbose", "--include-partial-messages")

@@ -40,9 +40,9 @@ type startMessage struct {
 
 // Types used to clean message_delta events to spec-compliant format.
 type messageDeltaEvent struct {
-	Type  string         `json:"type"`
-	Delta messageDelta   `json:"delta"`
-	Usage deltaUsage     `json:"usage"`
+	Type  string       `json:"type"`
+	Delta messageDelta `json:"delta"`
+	Usage deltaUsage   `json:"usage"`
 }
 
 type messageDelta struct {
@@ -135,8 +135,10 @@ func cleanMessageStart(raw json.RawMessage, apiModel string) ([]byte, error) {
 			StopReason   *string            `json:"stop_reason"`
 			StopSequence *string            `json:"stop_sequence"`
 			Usage        struct {
-				InputTokens  int `json:"input_tokens"`
-				OutputTokens int `json:"output_tokens"`
+				InputTokens              int `json:"input_tokens"`
+				OutputTokens             int `json:"output_tokens"`
+				CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
+				CacheReadInputTokens     int `json:"cache_read_input_tokens"`
 			} `json:"usage"`
 		} `json:"message"`
 	}
@@ -155,8 +157,10 @@ func cleanMessageStart(raw json.RawMessage, apiModel string) ([]byte, error) {
 			StopReason:   parsed.Message.StopReason,
 			StopSequence: parsed.Message.StopSequence,
 			Usage: AnthropicUsage{
-				InputTokens:  parsed.Message.Usage.InputTokens,
-				OutputTokens: parsed.Message.Usage.OutputTokens,
+				InputTokens:              parsed.Message.Usage.InputTokens,
+				OutputTokens:             parsed.Message.Usage.OutputTokens,
+				CacheCreationInputTokens: parsed.Message.Usage.CacheCreationInputTokens,
+				CacheReadInputTokens:     parsed.Message.Usage.CacheReadInputTokens,
 			},
 		},
 	}

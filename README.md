@@ -24,6 +24,9 @@ flowchart LR
 - `/v1/models` 模型目录；
 - 内嵌默认模型配置，也可在运行时用外部 JSON 完整替换；
 - 上游 CLI 错误解析，包括 HTTP 状态、`terminal_reason` 和错误正文；
+- 返回缓存创建和缓存读取 Token；
+- 支持 `output_config.effort`，映射到 Claude CLI `--effort`；
+- 服务端固定配置 Claude CLI 工具白名单和 MCP，HTTP 调用者不能扩大权限；
 - 三模型、多任务压力测试脚本。
 
 ## 安全边界
@@ -93,6 +96,9 @@ claudecodeproxy --models-config ./models.json
 | `--host` | `HOST` | `127.0.0.1` | 监听地址 |
 | `--max-concurrent` | `MAX_CONCURRENT` | `10` | Claude CLI 最大并发进程数 |
 | `--models-config` | `MODELS_CONFIG` | 内嵌配置 | 外部模型注册表 JSON |
+| `--cli-tools` | `CLI_TOOLS` | Claude 默认工具 | 逗号分隔的服务端工具白名单；显式空值禁用工具 |
+| `--mcp-config` | `MCP_CONFIG` | 空 | 服务端 MCP 配置路径，可重复 |
+| `--strict-mcp-config` | `STRICT_MCP_CONFIG` | `false` | 忽略外部 MCP 配置来源 |
 | — | `CLAUDE_CODE_OAUTH_TOKEN` | 空 | Claude CLI 自动化认证 Token |
 
 命令行参数优先于环境变量。
@@ -198,8 +204,12 @@ Mythos 属于受限模型。代理接受模型 ID 不代表当前 Claude 账号�
 
 当前实现是 Messages API 的实用子集，并非完整 Anthropic API：
 
-- `max_tokens` 和 `temperature` 已解析，但尚未完整传递到 Claude CLI；
-- `tools`、`tool_choice`、原生 thinking、batch、files 等接口尚未实现；
+- `max_tokens` 必须为正数，但 Claude CLI 没有对应硬上限参数，代理不能保证严格截断；
+- `output_config.effort` 支持 `low`、`medium`、`high`、`xhigh`、`max`；
+- 响应返回普通输入、输出、缓存创建和缓存读取 Token；
+- 显式 `cache_control` 无法由 CLI 精确控制，会返回 400；
+- 客户端 `tools`、`tool_choice` 和原生 `thinking` 会返回 400，不再静默忽略；
+- Claude Code 工具和 MCP 只能由启动参数配置，HTTP 请求不能扩大权限；
 - 多轮消息会转换成单个 CLI 提示词，而不是原生 API 会话；
 - `/v1/models` 返回代理配置，不保证账号实际可用；
 - Claude 订阅的五小时和每周额度会限制可用性；
@@ -229,6 +239,7 @@ python3 scripts/proxy_load_test.py --iterations 100 --concurrency 4
 - [技术架构](architecture.md)
 - [账号、订阅与计费](doc/claude-account-billing-guide.md)
 - [LiteLLM 接入](doc/litellm.md)
+- [Strands Harness 工具调用验证](doc/strands-harness.md)
 
 ## License
 

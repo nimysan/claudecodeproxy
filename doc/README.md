@@ -11,14 +11,17 @@ flowchart TD
     Architecture["architecture.md<br/>内部实现与请求生命周期"]
     Billing["doc/claude-account-billing-guide.md<br/>账号、认证与计费关系"]
     LiteLLM["doc/litellm.md<br/>LiteLLM 路由与模型切换"]
+    Harness["doc/strands-harness.md<br/>Harness 工具调用验证"]
 
     Index --> Usage
     Index --> Architecture
     Index --> Billing
     Index --> LiteLLM
+    Index --> Harness
     Architecture -. "解释代理如何调用 CLI" .-> Billing
     Billing -. "解释 CLI 使用哪套账号与额度" .-> Architecture
     LiteLLM -. "在客户端与代理之间增加网关" .-> Architecture
+    Harness -. "验证客户端工具循环兼容性" .-> Architecture
 ```
 
 | 文档 | 主要内容 |
@@ -27,6 +30,7 @@ flowchart TD
 | [技术架构](../architecture.md) | 请求转换、流式响应、媒体文件和代码模块 |
 | [账号与计费](./claude-account-billing-guide.md) | Claude 订阅、Console API Key、Claude Code 登录与计费归属 |
 | [LiteLLM 接入](./litellm.md) | LiteLLM Provider 配置、模型切换和 Docker 网络 |
+| [Strands Harness 验证](./strands-harness.md) | 客户端工具调用实验、结果和架构结论 |
 
 ## 核心调用链路
 

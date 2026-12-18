@@ -35,6 +35,7 @@ type fakeRunner struct {
 	gotModel    string
 	gotPrompt   string
 	gotTempDir  string
+	gotOptions  claude.RunOptions
 }
 
 func (f *fakeRunner) Run(ctx context.Context, model string, prompt string, tempDir string) (*types.CLIResult, error) {
@@ -42,6 +43,11 @@ func (f *fakeRunner) Run(ctx context.Context, model string, prompt string, tempD
 	f.gotPrompt = prompt
 	f.gotTempDir = tempDir
 	return f.result, f.err
+}
+
+func (f *fakeRunner) RunWithOptions(ctx context.Context, model string, prompt string, tempDir string, options claude.RunOptions) (*types.CLIResult, error) {
+	f.gotOptions = options
+	return f.Run(ctx, model, prompt, tempDir)
 }
 
 func (f *fakeRunner) RunStreaming(ctx context.Context, model string, prompt string, tempDir string) (io.ReadCloser, claude.WaitFunc, error) {
@@ -59,6 +65,11 @@ func (f *fakeRunner) RunStreaming(ctx context.Context, model string, prompt stri
 	}
 	reader := io.NopCloser(strings.NewReader(sb.String()))
 	return reader, func() error { return nil }, nil
+}
+
+func (f *fakeRunner) RunStreamingWithOptions(ctx context.Context, model string, prompt string, tempDir string, options claude.RunOptions) (io.ReadCloser, claude.WaitFunc, error) {
+	f.gotOptions = options
+	return f.RunStreaming(ctx, model, prompt, tempDir)
 }
 
 // mockStreamEvent wraps an Anthropic event in the stream_event format the CLI emits.
@@ -667,6 +678,84 @@ func TestE2E_Messages_UnknownModel(t *testing.T) {
 	json.NewDecoder(resp.Body).Decode(&errResp)
 	if !strings.Contains(errResp.Error.Message, "gpt-4") {
 		t.Fatalf("expected error message to mention the unknown model, got %q", errResp.Error.Message)
+	}
+}
+
+func TestE2E_Messages_InvalidMaxTokens(t *testing.T) {
+	ts, _ := testServer(&fakeRunner{})
+	defer ts.Close()
+
+	resp := postMessages(t, ts.URL, `{"model":"claude-sonnet-5-5","messages":[{"role":"user","content":"hi"}]}`)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d", resp.StatusCode)
+	}
+	var errResp converter.AnthropicError
+	json.NewDecoder(resp.Body).Decode(&errResp)
+	if !strings.Contains(errResp.Error.Message, "max_tokens") {
+		t.Fatalf("expected max_tokens error, got %q", errResp.Error.Message)
+	}
+}
+
+func TestE2E_Messages_RejectsUnsupportedControls(t *testing.T) {
+	fields := []string{
+		`"temperature":0.2`,
+		`"tools":[{"name":"test","input_schema":{"type":"object"}}]`,
+		`"tool_choice":{"type":"auto"}`,
+		`"thinking":{"type":"adaptive"}`,
+		`"cache_control":{"type":"ephemeral"}`,
+	}
+	for _, field := range fields {
+		t.Run(field, func(t *testing.T) {
+			ts, _ := testServer(&fakeRunner{})
+			defer ts.Close()
+			body := fmt.Sprintf(`{"model":"claude-sonnet-5-5","max_tokens":64,%s,"messages":[{"role":"user","content":"hi"}]}`, field)
+			resp := postMessages(t, ts.URL, body)
+			defer resp.Body.Close()
+			if resp.StatusCode != http.StatusBadRequest {
+				t.Fatalf("expected 400, got %d", resp.StatusCode)
+			}
+		})
+	}
+}
+
+func TestE2E_Messages_ForwardsEffort(t *testing.T) {
+	if isRealCLI() {
+		t.Skip("effort forwarding is covered with the fake runner")
+	}
+	runner := &fakeRunner{result: &types.CLIResult{Result: "ok", StopReason: "end_turn"}}
+	ts, _ := testServer(runner)
+	defer ts.Close()
+
+	resp := postMessages(t, ts.URL, `{
+		"model":"claude-sonnet-5-5",
+		"max_tokens":64,
+		"tools":[],
+		"output_config":{"effort":"xhigh"},
+		"messages":[{"role":"user","content":"hi"}]
+	}`)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		t.Fatalf("expected 200, got %d: %s", resp.StatusCode, body)
+	}
+	if runner.gotOptions.Effort != "xhigh" {
+		t.Fatalf("expected xhigh effort, got %q", runner.gotOptions.Effort)
+	}
+}
+
+func TestE2E_Messages_RejectsInvalidEffort(t *testing.T) {
+	ts, _ := testServer(&fakeRunner{})
+	defer ts.Close()
+	resp := postMessages(t, ts.URL, `{
+		"model":"claude-sonnet-5-5",
+		"max_tokens":64,
+		"output_config":{"effort":"extreme"},
+		"messages":[{"role":"user","content":"hi"}]
+	}`)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d", resp.StatusCode)
 	}
 }
 

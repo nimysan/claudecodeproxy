@@ -133,6 +133,6 @@ Claude 订阅存在五小时和每周额度。上游额度耗尽时会返回 429
 - 记录模型、延迟和上游错误；
 - 不把订阅代理当作有固定 SLA 的公共 API。
 
-当前 claudecodeproxy 尚未完整实现 tools、thinking、response_format 等高级 Anthropic 能力。LiteLLM 即使接受这些参数，代理也可能丢弃或无法执行，应在正式接入前逐项验证。
+当前 claudecodeproxy 尚未实现客户端 `tools`、原生 thinking blocks 和显式 `cache_control`。第一阶段实现会对这些参数返回明确的 400，而不是静默忽略。LiteLLM 可以转换请求格式，但不能补齐 Claude CLI 缺少的客户端工具往返协议；详见 [Strands Harness 验证](./strands-harness.md)。
 
 官方参考：[LiteLLM Anthropic Provider](https://docs.litellm.ai/docs/providers/anthropic)

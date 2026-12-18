@@ -12,8 +12,10 @@ func TestBuildResponse(t *testing.T) {
 		Result:     "Hello! How can I help?",
 		StopReason: "end_turn",
 		Usage: types.CLIUsage{
-			InputTokens:  100,
-			OutputTokens: 25,
+			InputTokens:              100,
+			OutputTokens:             25,
+			CacheCreationInputTokens: 300,
+			CacheReadInputTokens:     400,
 		},
 	}
 	resp := BuildResponse("claude-sonnet-4", result)
@@ -38,6 +40,9 @@ func TestBuildResponse(t *testing.T) {
 	}
 	if resp.Usage.InputTokens != 100 || resp.Usage.OutputTokens != 25 {
 		t.Fatalf("unexpected usage: %+v", resp.Usage)
+	}
+	if resp.Usage.CacheCreationInputTokens != 300 || resp.Usage.CacheReadInputTokens != 400 {
+		t.Fatalf("unexpected cache usage: %+v", resp.Usage)
 	}
 }
 

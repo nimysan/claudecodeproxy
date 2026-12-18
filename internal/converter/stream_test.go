@@ -44,18 +44,24 @@ func TestStreamResponse_CleansMessageStart(t *testing.T) {
 	}
 
 	usage := msg["usage"].(map[string]interface{})
-	for _, field := range []string{"cache_creation_input_tokens", "cache_read_input_tokens", "cache_creation", "service_tier", "inference_geo"} {
+	for _, field := range []string{"cache_creation", "service_tier", "inference_geo"} {
 		if _, ok := usage[field]; ok {
 			t.Errorf("non-standard field %q should be stripped from usage", field)
 		}
 	}
 
-	// Standard fields should be present
+	// Standard fields should be present, including prompt-cache usage.
 	if usage["input_tokens"] != float64(10) {
 		t.Errorf("expected input_tokens=10, got %v", usage["input_tokens"])
 	}
 	if usage["output_tokens"] != float64(1) {
 		t.Errorf("expected output_tokens=1, got %v", usage["output_tokens"])
+	}
+	if usage["cache_creation_input_tokens"] != float64(100) {
+		t.Errorf("expected cache_creation_input_tokens=100, got %v", usage["cache_creation_input_tokens"])
+	}
+	if usage["cache_read_input_tokens"] != float64(200) {
+		t.Errorf("expected cache_read_input_tokens=200, got %v", usage["cache_read_input_tokens"])
 	}
 }
 

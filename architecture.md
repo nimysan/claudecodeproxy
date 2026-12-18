@@ -208,6 +208,28 @@ Claude CLI 非零退出时，具体错误可能写在 stdout，而不是 stderr�
 
 错误详情最多保留 4096 字符，避免日志无限增长。压力测试已借此定位到订阅五小时限额：CLI 返回上游 429 和具体重置时间。
 
+### 第一阶段兼容控制
+
+```mermaid
+flowchart LR
+    Request["HTTP 请求"]
+    Validate["参数校验"]
+    Options["RunOptions<br/>effort"]
+    ServerConfig["启动配置<br/>tools / MCP"]
+    CLI["Claude CLI"]
+
+    Request --> Validate
+    Validate -->|"output_config.effort"| Options --> CLI
+    Validate -->|"tools / thinking / cache_control"| Reject["400 明确拒绝"]
+    ServerConfig --> CLI
+```
+
+- `output_config.effort` 映射到 `--effort`；
+- 工具与 MCP 只来自启动参数，HTTP 请求不能扩大权限；
+- `max_tokens` 校验为正数，但 CLI 无法提供严格输出 Token 上限；
+- 响应暴露缓存创建和缓存读取 Token；
+- 显式 `cache_control` 无法精确映射到 CLI，因此明确拒绝。
+
 ## 8. 模型注册表
 
 ```mermaid
@@ -301,8 +323,9 @@ scripts/
 | 场景 | 当前 HTTP 状态 | 错误类型 |
 |---|---:|---|
 | JSON 无效 | 400 | `invalid_request_error` |
-| 缺少模型或消息 | 400 | `invalid_request_error` |
+| 缺少模型、消息或有效 `max_tokens` | 400 | `invalid_request_error` |
 | 未配置模型 | 400 | `invalid_request_error` |
+| 不支持的客户端工具、thinking、cache_control 或 temperature | 400 | `invalid_request_error` |
 | CLI 执行失败 | 500 | `api_error` |
 | 媒体保存失败 | 500 | `api_error` |
 
@@ -316,6 +339,9 @@ scripts/
 | `--host` | `HOST` | `127.0.0.1` |
 | `--max-concurrent` | `MAX_CONCURRENT` | `10` |
 | `--models-config` | `MODELS_CONFIG` | 内嵌模型目录 |
+| `--cli-tools` | `CLI_TOOLS` | Claude 默认工具 |
+| `--mcp-config` | `MCP_CONFIG` | 空 |
+| `--strict-mcp-config` | `STRICT_MCP_CONFIG` | `false` |
 | — | `CLAUDE_CODE_OAUTH_TOKEN` | 空 |
 
 优先级：命令行参数 > 环境变量 > 默认值。

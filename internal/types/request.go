@@ -4,12 +4,22 @@ import "encoding/json"
 
 // MessagesRequest is an incoming Anthropic Messages API request.
 type MessagesRequest struct {
-	Model       string    `json:"model"`
-	Messages    []Message `json:"messages"`
-	System      Content   `json:"system,omitempty"`
-	MaxTokens   int       `json:"max_tokens"`
-	Stream      bool      `json:"stream,omitempty"`
-	Temperature *float64  `json:"temperature,omitempty"`
+	Model        string          `json:"model"`
+	Messages     []Message       `json:"messages"`
+	System       Content         `json:"system,omitempty"`
+	MaxTokens    int             `json:"max_tokens"`
+	Stream       bool            `json:"stream,omitempty"`
+	Temperature  *float64        `json:"temperature,omitempty"`
+	OutputConfig *OutputConfig   `json:"output_config,omitempty"`
+	Tools        json.RawMessage `json:"tools,omitempty"`
+	ToolChoice   json.RawMessage `json:"tool_choice,omitempty"`
+	Thinking     json.RawMessage `json:"thinking,omitempty"`
+	CacheControl json.RawMessage `json:"cache_control,omitempty"`
+}
+
+// OutputConfig contains output controls that can be mapped to Claude CLI.
+type OutputConfig struct {
+	Effort string `json:"effort,omitempty"`
 }
 
 // Message is a single message in the conversation.

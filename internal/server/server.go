@@ -22,18 +22,23 @@ type Server struct {
 }
 
 func New(host string, port int, maxConcurrent int) *Server {
-	return NewWithModelRegistry(host, port, maxConcurrent, claude.DefaultModelRegistry())
+	return NewWithConfig(host, port, claude.DefaultModelRegistry(), claude.RunnerConfig{MaxConcurrent: maxConcurrent})
 }
 
 // NewWithModelRegistry creates a server with an explicit model configuration.
 func NewWithModelRegistry(host string, port int, maxConcurrent int, models *claude.ModelRegistry) *Server {
+	return NewWithConfig(host, port, models, claude.RunnerConfig{MaxConcurrent: maxConcurrent})
+}
+
+// NewWithConfig creates a server with explicit model and Claude CLI configuration.
+func NewWithConfig(host string, port int, models *claude.ModelRegistry, runnerConfig claude.RunnerConfig) *Server {
 	if models == nil {
 		models = claude.DefaultModelRegistry()
 	}
 	return &Server{
 		host:   host,
 		port:   port,
-		runner: claude.NewCLIRunner(maxConcurrent),
+		runner: claude.NewCLIRunnerWithConfig(runnerConfig),
 		models: models,
 	}
 }
