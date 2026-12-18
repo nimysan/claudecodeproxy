@@ -1,6 +1,6 @@
 # claudecodeproxy 内部评估
 
-> 资料与实测截止：2026-12-18。本文件是 8 页内部分享 PPT 的文字版。
+> 资料与实测截止：2026-12-18。本文件是 9 页内部分享 PPT 的文字版。
 
 ## 第 1 页：评估结论
 
@@ -167,7 +167,51 @@ flowchart LR
 
 不建议使用：公网多租户、强 SLA、高吞吐实时接口、标准 function calling、强合规或精确成本控制场景。
 
-## 第 8 页：选型建议
+## 第 8 页：部署依赖与设备限制
+
+### Claude Code 官方运行要求
+
+| 维度 | 要求 |
+|---|---|
+| 操作系统 | macOS 13+；Windows 10 1809+ / Server 2019+；Ubuntu 20.04+；Debian 10+；Alpine 3.19+ |
+| CPU | x64 或 ARM64 |
+| 内存 | 至少 4 GB RAM |
+| 网络 | 可访问 Anthropic 服务的互联网连接 |
+| Shell | Bash、Zsh、PowerShell 或 CMD |
+| 地区 | Anthropic 支持的国家和地区 |
+| 可选依赖 | Git、ripgrep、MCP 服务及各类 CLI 工具 |
+
+### claudecodeproxy 的附加要求
+
+- 能安装并持续运行 Claude Code CLI；
+- 能完成 OAuth 或 Console API 登录；
+- 支持启动和管理多个子进程；
+- 有可写临时目录和文件权限；
+- 具备稳定 DNS、TLS 证书和出站网络；
+- 若启用工具，需要对应 Shell、Git、运行时和 MCP 程序。
+
+### Android 电视和盒子
+
+Android / Android TV 不是 Claude Code 官方支持平台。即使设备是 ARM64，也可能存在：
+
+- Bionic libc 与标准 Linux 发行版环境不同；
+- 缺少受支持的 Claude CLI 安装包和自动更新机制；
+- OAuth 登录、Keychain/凭据存储不可靠；
+- 后台服务和子进程容易被系统回收；
+- RAM、存储、临时目录和 Shell 工具不足；
+- Git、ripgrep、CA 证书和 MCP 依赖不完整。
+
+建议：电视和 Android 盒子只作为调用客户端；claudecodeproxy 部署在受支持的电脑、服务器或 NAS Linux 环境。
+
+```mermaid
+flowchart LR
+    TV["Android TV / 盒子\n仅客户端"] -->|"局域网 HTTP"| Host["Linux / macOS / Windows 主机\nclaudecodeproxy + Claude CLI"]
+    Host --> Anthropic["Anthropic 服务"]
+```
+
+官方要求：[Claude Code setup](https://code.claude.com/docs/en/setup)
+
+## 第 9 页：选型建议
 
 ### 双后端结构
 

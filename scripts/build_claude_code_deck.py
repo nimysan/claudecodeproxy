@@ -295,7 +295,41 @@ def slide_7(prs):
 
 def slide_8(prs):
     slide = new_slide(prs)
-    add_header(slide, 8, "适用场景与推荐架构", "CLI Proxy 与正式 API 分层，而不是互相替代")
+    add_header(slide, 8, "部署依赖与设备限制", "Claude Code CLI 对运行主机有明确要求")
+    add_box(slide, 0.65, 1.28, 5.75, 2.6, "官方运行要求",
+            "• macOS 13+；Windows 10 1809+ / Server 2019+\n"
+            "• Ubuntu 20.04+、Debian 10+、Alpine 3.19+\n"
+            "• x64 或 ARM64 处理器\n"
+            "• 至少 4 GB RAM\n"
+            "• 可用互联网连接和标准 Shell\n"
+            "• 位于 Anthropic 支持地区",
+            CYAN, 19, 13)
+    add_box(slide, 6.75, 1.28, 5.9, 2.6, "代理附加依赖",
+            "• 可安装并持续运行 Claude Code CLI\n"
+            "• OAuth 或 Console API 登录\n"
+            "• 支持多子进程和可写临时目录\n"
+            "• 稳定 DNS、TLS 和出站网络\n"
+            "• 工具模式需要 Git、ripgrep、Shell、MCP 等\n"
+            "• 后台服务不能被系统随意回收",
+            BLUE, 19, 13)
+    add_box(slide, 0.65, 4.2, 5.75, 1.65, "Android TV / 盒子的限制",
+            "Android 不是官方支持平台。ARM64 只满足 CPU 条件；Bionic libc、后台进程限制、OAuth、凭据存储、Shell 工具和更新机制仍可能不兼容。",
+            RED, 18, 13)
+    add_box(slide, 6.75, 4.2, 5.9, 1.65, "推荐部署方式",
+            "电视或 Android 盒子只作为 HTTP 客户端；claudecodeproxy 和 Claude CLI 运行在受支持的 macOS、Windows、Linux 服务器或 NAS 主机。",
+            GREEN, 18, 13)
+    add_text(slide, "Android TV / 盒子", 0.95, 6.2, 2.1, 0.32, 13, RED, True, PP_ALIGN.CENTER)
+    add_connector(slide, 3.1, 6.36, 5.0, 6.36, AMBER)
+    add_text(slide, "局域网 HTTP", 3.25, 6.05, 1.55, 0.25, 10, MUTED, False, PP_ALIGN.CENTER)
+    add_box(slide, 5.0, 5.92, 4.15, 0.88, "受支持的代理主机", "Claude CLI + claudecodeproxy", CYAN, 15, 11)
+    add_connector(slide, 9.15, 6.36, 10.15, 6.36, GREEN)
+    add_text(slide, "Anthropic", 10.25, 6.2, 1.6, 0.32, 13, GREEN, True, PP_ALIGN.CENTER)
+    add_footer(slide, 8, "来源：Claude Code Setup · CPU 架构只是条件之一，操作系统和运行环境同样重要")
+
+
+def slide_9(prs):
+    slide = new_slide(prs)
+    add_header(slide, 9, "适用场景与推荐架构", "CLI Proxy 与正式 API 分层，而不是互相替代")
     add_box(slide, 0.65, 1.25, 5.95, 2.05, "适合使用 CLI Proxy",
             "• 个人或小团队本地开发\n• 可信内网低到中频任务\n• 文本、图片、文档和报告生成\n• 只需要最终结果的自主任务\n• API 原型与模型评估",
             GREEN, 20, 14)
@@ -316,27 +350,27 @@ def slide_8(prs):
     add_connector(slide, 8.25, 5.85, 9.0, 5.2, PURPLE)
     add_text(slide, "个人开发：推荐  |  内部自动化：补鉴权和限流  |  正式生产：API 优先",
              1.1, 6.62, 11.0, 0.34, 15, AMBER, True, PP_ALIGN.CENTER)
-    add_footer(slide, 8, "结论：它是高性价比的个人代理，不是完整 Claude API 的替代品")
+    add_footer(slide, 9, "结论：它是高性价比的个人代理，不是完整 Claude API 的替代品")
 
 
 def build_deck(output: Path):
     prs = Presentation()
     prs.slide_width = SLIDE_W
     prs.slide_height = SLIDE_H
-    for builder in (slide_1, slide_2, slide_3, slide_4, slide_5, slide_6, slide_7, slide_8):
+    for builder in (slide_1, slide_2, slide_3, slide_4, slide_5, slide_6, slide_7, slide_8, slide_9):
         builder(prs)
-    if len(prs.slides) != 8:
-        raise RuntimeError(f"expected 8 slides, got {len(prs.slides)}")
+    if len(prs.slides) != 9:
+        raise RuntimeError(f"expected 9 slides, got {len(prs.slides)}")
     output.parent.mkdir(parents=True, exist_ok=True)
     prs.save(output)
     with zipfile.ZipFile(output) as archive:
         if bad := archive.testzip():
             raise RuntimeError(f"corrupt PPTX member: {bad}")
         slides = [n for n in archive.namelist() if n.startswith("ppt/slides/slide") and n.endswith(".xml")]
-        if len(slides) != 8:
-            raise RuntimeError(f"expected 8 slide XML files, got {len(slides)}")
+        if len(slides) != 9:
+            raise RuntimeError(f"expected 9 slide XML files, got {len(slides)}")
     print(f"created={output}")
-    print("slides=8")
+    print("slides=9")
 
 
 def main():
