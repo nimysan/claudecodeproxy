@@ -155,7 +155,7 @@ def slide_1(prs):
         shape = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(x), Inches(3.55), Inches(2.18), Inches(0.58))
         color_shape(shape, PANEL, color)
         add_text(slide, label, x, 3.70, 2.18, 0.24, 12, color, True, PP_ALIGN.CENTER)
-    add_text(slide, "基于真实模型、流式、多模态、压力与 Strands Harness 测试", 0.72, 5.25, 8.0, 0.48, 16, AMBER, True)
+    add_text(slide, "120/120 成功 · 单批 API 等价 $2.42–$2.73 · 每月约 8–9 批接近 Pro 盈亏平衡", 0.72, 5.25, 8.0, 0.58, 15, AMBER, True)
     add_text(slide, "2026-12 · 实测决策版", 0.72, 6.48, 4.0, 0.3, 11, MUTED)
     add_footer(slide, 1, "项目：nimysan/claudecodeproxy")
 
@@ -213,9 +213,9 @@ def slide_performance(prs):
     add_header(slide, 6, "性能与容量", "实测延迟和订阅额度边界")
     data = CategoryChartData()
     data.categories = ["简单", "中等", "复杂", "多模态"]
-    data.add_series("Haiku 5.5", (4.2, 12.7, 31.6, 6.3))
-    data.add_series("Sonnet 5.5", (3.3, 8.3, 44.7, 7.3))
-    data.add_series("Opus 5.5", (3.1, 11.9, 45.5, 11.3))
+    data.add_series("Haiku 5.5", (3.1, 10.1, 32.2, 4.9))
+    data.add_series("Sonnet 5.5", (4.0, 11.3, 39.3, 6.9))
+    data.add_series("Opus 5.5", (3.1, 15.2, 41.7, 8.7))
     chart = slide.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(0.65), Inches(1.35), Inches(7.15), Inches(4.85), data).chart
     chart.has_legend = True; chart.legend.position = XL_LEGEND_POSITION.BOTTOM; chart.legend.include_in_layout = False
     chart.value_axis.has_major_gridlines = True; chart.value_axis.maximum_scale = 50
@@ -224,10 +224,10 @@ def slide_performance(prs):
     for idx, color in enumerate((CYAN, PURPLE, AMBER)):
         chart.series[idx].format.fill.solid(); chart.series[idx].format.fill.fore_color.rgb = color
     add_text(slide, "成功请求平均延迟（秒）", 2.0, 1.2, 4.5, 0.3, 12, MUTED, True, PP_ALIGN.CENTER)
-    add_box(slide, 8.25, 1.35, 4.25, 1.4, "额度充足时", "并发 10 连续 260 次请求：260/260 成功。", GREEN, 18, 13)
-    add_box(slide, 8.25, 3.0, 4.25, 1.65, "额度耗尽时", "持续 56 次后，Haiku / Sonnet / Opus 同时返回上游 429。", RED, 18, 13)
-    add_box(slide, 8.25, 4.9, 4.25, 1.3, "结论", "并发不是主要故障点；订阅额度决定容量，无法承诺固定 RPM / TPM。", AMBER, 18, 13)
-    add_footer(slide, 6, "真实错误：You've hit your 5-hour limit · API status 429")
+    add_box(slide, 8.25, 1.35, 4.25, 1.4, "固定基准", "并发 4，120/120 成功；总耗时 457.8 秒。", GREEN, 18, 13)
+    add_box(slide, 8.25, 3.0, 4.25, 1.65, "总体延迟", "平均 15.04 秒；P50 8.84 秒；P95 41.70 秒；P99 44.95 秒。", BLUE, 18, 13)
+    add_box(slide, 8.25, 4.9, 4.25, 1.3, "额度结论", "本轮未触发 429，不能据此推导完整五小时容量；饱和测试已确认额度耗尽会返回 429。", AMBER, 18, 12)
+    add_footer(slide, 6, "固定规模测试用于模型、任务和成本对比；完整窗口容量需要单独跑到首次 429")
 
 
 def slide_cost(prs):
@@ -235,17 +235,17 @@ def slide_cost(prs):
     add_header(slide, 5, "成本与额度经济性", "API 等价价值可测，但订阅不是固定 Token 包")
     data = CategoryChartData()
     data.categories = ["Haiku", "Sonnet", "Opus"]
-    data.add_series("API 等价费用 $", (0.084, 1.010, 2.807))
+    data.add_series("API 等价费用 $", (0.059, 0.857, 1.659))
     chart = slide.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(0.65), Inches(1.45), Inches(5.7), Inches(4.45), data).chart
-    chart.has_legend = False; chart.value_axis.has_major_gridlines = True; chart.value_axis.maximum_scale = 3.2
+    chart.has_legend = False; chart.value_axis.has_major_gridlines = True; chart.value_axis.maximum_scale = 2.0
     chart.category_axis.tick_labels.font.name = FONT; chart.category_axis.tick_labels.font.size = Pt(11); chart.category_axis.tick_labels.font.color.rgb = TEXT
     chart.value_axis.tick_labels.font.name = FONT; chart.value_axis.tick_labels.font.size = Pt(9); chart.value_axis.tick_labels.font.color.rgb = MUTED
     chart.series[0].format.fill.solid(); chart.series[0].format.fill.fore_color.rgb = PURPLE
-    add_box(slide, 6.75, 1.45, 2.55, 1.25, "$3.90+", "260 个成功请求的 API 等价费用下限", CYAN, 24, 11)
-    add_box(slide, 9.65, 1.45, 2.55, 1.25, "≈ $5?", "计入缓存写入/读取后可能接近或超过", AMBER, 24, 11)
-    add_box(slide, 6.75, 3.05, 5.45, 1.4, "缓存实测", "普通输入 2 tokens；缓存创建约 6.6K；缓存读取约 3.4K。早期统计明显低估输入成本。", GREEN, 18, 13)
-    add_box(slide, 6.75, 4.8, 5.45, 1.35, "不可外推为固定额度", "五小时与每周限制共享；模型、输出、上下文和缓存共同决定可用量。", RED, 18, 13)
-    add_footer(slide, 5, "官方价格：Haiku $0.1/$0.5 · Sonnet $2/$10 · Opus $4/$20（输入/输出 MTok）")
+    add_box(slide, 6.75, 1.45, 2.55, 1.25, "$2.42–$2.73", "120 个成功请求的 API 等价费用", CYAN, 22, 11)
+    add_box(slide, 9.65, 1.45, 2.55, 1.25, "8–9 批/月", "接近 Pro $20 的盈亏平衡点", AMBER, 22, 11)
+    add_box(slide, 6.75, 3.05, 5.45, 1.4, "Token 实测", "输出 207,619；缓存写入 207,585；缓存读取 740,793；平均每请求约 $0.020–$0.023。", GREEN, 17, 12)
+    add_box(slide, 6.75, 4.8, 5.45, 1.35, "结果边界", "本轮没有跑到五小时 429，因此反映单批任务成本，不代表完整订阅窗口价值。", RED, 17, 12)
+    add_footer(slide, 5, "费用区间：下限按 5 分钟 Cache Write，上限按 1 小时 Cache Write")
 
 
 def slide_use_cases(prs):
